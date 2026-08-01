@@ -1,0 +1,37 @@
+### Getting Started
+
+- [Home](Home)
+- [Quickstart](Quickstart)
+
+### Concepts and Integration
+
+- [Core Concepts](Core-Concepts)
+- [Onboarding a New Game](onboarding)
+- [Client SDKs](Client-SDKs)
+- [Using the API](api_routes)
+
+### Feature Guides
+
+- [Overview](Feature-Guides)
+  - [Authentication and Players](Authentication-and-Players)
+  - [Player Profiles](Player-Profiles)
+  - [Cloud Saves](Cloud-Saves)
+  - [Leaderboards](Leaderboards)
+  - [Friends and Presence](Friends-and-Presence)
+  - [Game Sessions and Invites](Game-Sessions-and-Invites)
+  - [Matchmaking](Matchmaking)
+  - [Realtime WebSocket Events](Realtime-WebSocket-Events)
+  - [P2P Connectivity and TURN Relay](P2P-Connectivity-and-TURN-Relay)
+  - [Server Browser](Server-Browser)
+  - [Game Server Fleet (beta)](Game-Server-Fleet)
+
+### Self-Hosting
+
+- [Run in Production](Run-in-Production)
+- [Configuration Reference](Configuration-Reference)
+- [Security](Security)
+- [Quotas, Tiers, and Entitlements](Quotas-Tiers-and-Entitlements)
+
+### Project
+
+- [Architecture](architecture)
