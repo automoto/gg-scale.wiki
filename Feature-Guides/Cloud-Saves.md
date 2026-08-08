@@ -28,6 +28,10 @@ A read returns the value with its current version:
 {"key":"save-slot-1","value":{"level":7,"coins":420},"version":4,"updated_at":"2026-07-31T12:00:00Z"}
 ```
 
+## Server-side writes
+
+A trusted game server can read and write the same objects for a player without a session token, using the [Server-Tier API](Server-Tier-API) (`/v1/server/players/{player_id}/storage/objects/{key}`). Use it to checkpoint match state after a player disconnects. Deletion stays a player-initiated action on the routes above.
+
 ## Common errors
 
 - `412 Precondition Failed` means someone wrote a newer version. Re-read, merge, and retry.

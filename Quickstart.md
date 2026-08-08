@@ -30,11 +30,11 @@ cat ./data/bootstrap.token
 
 The same token prints in `make logs` at first startup. Open http://localhost:8080/v1/control-panel/setup, paste the token, and set an email and password for the first platform admin. Then sign in.
 
-## 4. Make a tenant, project, and API key
+## 4. Make an Account Tenant, Game Project, and API key
 
-Inside the control panel, create a tenant and a project. Creating them mints an API key. Copy it now, because it is hashed at rest and cannot be shown again. Your game sends this key on every player-facing call.
+Inside the control panel, create an **Account Tenant** for your studio or game brand and a **Game Project** for the game or environment. Creating them mints an API key. Copy it now, because it is hashed at rest and cannot be shown again. Your game sends this key on every player-facing call.
 
-The dashboard labels the tenant "Account Tenant" and the project "Game Project". The API and this wiki call them tenant and project.
+The API and data model keep `tenant` and `project` in paths and field names. The control panel and this wiki use the friendlier names Account Tenant and Game Project.
 
 ## 5. First authenticated call
 
@@ -75,4 +75,4 @@ Read [Core Concepts](Core-Concepts) to understand the pieces you just used, or j
 ## Stopping and resetting
 
 - `make down` stops the stack and keeps your data.
-- `make clean` stops the stack and deletes its volumes, which resets the bootstrap token and every tenant.
+- `make clean` stops the stack and deletes its volumes, which resets the bootstrap token and every Account Tenant.

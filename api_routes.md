@@ -10,12 +10,12 @@ All routes are relative to your deployment's host plus the `/v1` prefix. On the 
 
 ## Authentication headers
 
-Two headers identify a request, and most routes need both. The API key says which tenant or project is calling. The session token says which signed-in player the call acts for.
+Two headers identify a request, and most routes need both. The API key says which Account Tenant or Game Project is calling. The session token says which signed-in player the call acts for.
 
-- `Authorization: Bearer <api_key>` identifies the tenant or project. Send it on every request.
+- `Authorization: Bearer <api_key>` identifies the Account Tenant or Game Project. Send it on every request.
 - `X-Session-Token: <jwt>` identifies the signed-in player. Send it on calls that act for a player.
 
-Some keys carry a narrower scope. Server-tier routes need a `fleet`- or server-scoped key rather than a normal client key, and a publishable client key cannot reach them. See [Core Concepts](Core-Concepts) for how keys, scopes, and session tokens fit together, and [Authentication and Players](Authentication-and-Players) for how a player gets a session token.
+Some keys carry a narrower scope. Server-tier routes require a secret API key rather than a publishable client key; fleet operations additionally require the `fleet` scope. See [Core Concepts](Core-Concepts) for how keys, scopes, and session tokens fit together, and [Authentication and Players](Authentication-and-Players) for how a player gets a session token.
 
 ## Error shape
 
@@ -36,9 +36,9 @@ Every error returns `application/problem+json` (RFC 7807) with the same shape:
 
 - Requests are rate limited. Over the limit returns `429` with a `Retry-After` header. Back off and retry after the delay.
 - A saturated server returns `503` with `Retry-After` rather than queuing indefinitely. The default per-request deadline is 15 seconds.
-- A player holds at most one active matchmaking ticket per project. A second create returns `409 ticket_already_active`.
-- A single storage object value has a platform cap, 1 MiB by default, which a tenant tier can raise or lower.
-- Concurrent WebSocket connections are capped per player and per tenant.
-- Per-tenant limits such as open sessions and stored objects come from the tenant's tier class. See [Quotas, Tiers, and Entitlements](Quotas-Tiers-and-Entitlements). A default self-hosted deployment runs uncapped.
+- A player holds at most one active matchmaking ticket per Game Project. A second create returns `409 ticket_already_active`.
+- A single storage object value has a platform cap, 1 MiB by default, which an Account Tenant tier can raise or lower.
+- Concurrent WebSocket connections are capped per player and per Account Tenant.
+- Account Tenant limits such as open sessions and stored objects come from the Account Tenant's tier class. See [Quotas, Tiers, and Entitlements](Quotas-Tiers-and-Entitlements). A default self-hosted deployment runs uncapped.
 
 For anything about a specific endpoint, read the [API reference](https://automoto.github.io/ggscale-api-docs/) or `openapi.yaml`.

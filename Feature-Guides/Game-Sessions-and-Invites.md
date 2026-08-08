@@ -11,6 +11,8 @@ A game session is a pre-game room. One player creates it and gets back a 6-chara
 
 The create response holds `session_id`, `join_code`, `state`, and `peers`.
 
+A public session (the default) is also discoverable: other players find it in the [Session Browser](Session-Browser) and join without a code. Mark a session `private` to keep it code- and invite-only.
+
 ## Invites
 
 `POST /v1/invite` sends a short-lived invite to another player by email, tied to a `session_id`. The recipient sees it in `GET /v1/invite` and joins with the code. Invites expire on their own.

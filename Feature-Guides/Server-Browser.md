@@ -2,6 +2,8 @@
 
 The server browser suits persistent dedicated servers that stay up between matches. A running server heartbeats into a registry, and players list the live servers and connect to one directly.
 
+For player-hosted P2P lobbies rather than dedicated servers, use the [Session Browser](Session-Browser) instead.
+
 ## For the game server
 
 A server reports itself with `POST /v1/fleets/heartbeat` on an interval. The key needs the `fleet` scope, because a server registers itself with a server-tier key rather than a player session. The heartbeat carries the server's name, address, region, player counts, game mode, level, and version.

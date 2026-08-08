@@ -1,11 +1,12 @@
-# ggscale
+# gg-scale
 
-ggscale is an open-source backend for multiplayer games. It runs as one Go binary against one Postgres database, and you host it yourself. That gives a game player accounts, saves, leaderboards, social features, matchmaking, and a game-server fleet without stitching several services together.
+ggscale is an open-source backend for multiplayer games. One Go binary and one Postgres database provide player authentication (including Steam), account linking and recovery, cloud saves, remote config, leaderboards, friends, lobbies, matchmaking, P2P relay, and a beta dedicated-server fleet.
 
-Your data stays in your own database. A deployment fits on a single VPS and scales out when a game needs more. You do not run a message broker or a separate cache tier next to it, and there is no sidecar.
+A deployment fits on a single VPS and can scale out to multiple hosts and regions without adding a message broker or separate cache tier.
 
 ## Where to go next
 
 - **Integrate your game.** Start with the [Quickstart](Quickstart), then read [Core Concepts](Core-Concepts) and the [Feature Guides](Feature-Guides).
-- **Self-host the server.** See Run in Production for Compose and bare-binary setups.
-- **Contribute.** Read the [Architecture](architecture) page and the Contributing guide.
+- **Use the API.** Browse the generated [API reference](https://automoto.github.io/ggscale-api-docs/) for the complete wire contract.
+- **Use gg-scale Cloud Service** You can sign up to use the hosted version of gg-scale at https://ggscale.com
+- **Self-host the server.** See [Run in Production](Run-in-Production) for deployment and operations guidance.

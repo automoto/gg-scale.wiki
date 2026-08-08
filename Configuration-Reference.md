@@ -39,6 +39,7 @@ table on first boot. In production the server requires the marked ones.
 | `JWT_SIGNING_KEY` | Signs player session tokens. Required in production. |
 | `EMAIL_VERIFY_SIGNING_KEY` | 32-byte hex key for verification cookies. Required in production. |
 | `TWO_FACTOR_ENC_KEY` | Optional 32-byte hex key that encrypts TOTP secrets at rest. Auto-generated when empty. |
+| `CREDENTIAL_ENC_KEY` | Optional 32-byte hex key that encrypts stored provider credentials, including Steam publisher keys. Auto-generated when empty; set it to keep the key out of database backups. |
 | `METRICS_AUTH_TOKEN` | Bearer token gating `/metrics` (>= 32 chars). Required in production unless `METRICS_AUTH_DISABLED=true`. |
 
 ## Control panel
@@ -81,6 +82,21 @@ Off unless `FEATURE_P2P_RELAY_ENABLED=true` with a shared secret. See
 | `RELAY_STUN_URLS` | empty | Optional `stun:`/`stuns:` URIs. |
 | `RELAY_PUBLIC_IP` / `RELAY_UDP_PORT` | `` / `3478` | Relay listener address. |
 
+## Matchmaking
+
+Matchmaking is enabled by default. These settings tune queue behavior and worker recovery; ticket fields still decide each match's size and criteria. See [Matchmaking](Matchmaking).
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `MATCHMAKER_RELAX_AFTER` | `30s` | Let a below-maximum group commit once it has a size every member accepts. |
+| `MATCHMAKER_REGION_RELAX_AFTER` | `60s` | Let opted-in non-fleet tickets widen across regions; `0` disables widening. |
+| `MATCHMAKER_TICKET_TTL` | `10m` | Fail a ticket that remains queued this long; `0` disables expiry. |
+| `MATCHMAKER_WORKER_COUNT` | `4` | Number of match buckets processed in parallel. |
+| `MATCHMAKER_MAX_ATTEMPTS` | `3` | Allocation/session-creation failures allowed before a ticket fails with `attempts_exhausted`. |
+| `MATCHMAKER_MAX_UNCLAIMED_FLEET_ALLOCS` | `3` | Concurrent unclaimed fleet results allowed per player; `0` disables the cap. |
+| `MATCHMAKER_INTERVAL` | `5s` | Fallback scan interval while Postgres notifications handle the normal hot path. |
+| `MATCHMAKER_CLAIM_TTL` / `MATCHMAKER_SWEEP_INTERVAL` | `60s` / `60s` | Crashed-worker claim lease and cleanup cadence. |
+
 ## Fleet (beta)
 
 Off unless `FEATURE_FLEET_ENABLED=true`. See [Game Server Fleet](Game-Server-Fleet).
@@ -96,8 +112,7 @@ Off unless `FEATURE_FLEET_ENABLED=true`. See [Game Server Fleet](Game-Server-Fle
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `QUOTAS_ENFORCE_NEW_TENANTS` | `false` | New tenants start quota-enforced when true. Self-host default leaves them uncapped. |
+| `QUOTAS_ENFORCE_NEW_TENANTS` | `false` | New Account Tenants start quota-enforced when true. Self-host default leaves them uncapped. |
 | `ENTITLEMENT_API_ENABLED` | `false` | Mount the private entitlement API for an external billing service. |
 
-For everything else, including matchmaker tuning, connection caps, Agones and k3s
-auth, and billing link-out, read `.env.example`.
+For everything else, including connection caps, Agones and k3s auth, relay hardening, and billing link-out, read `.env.example`.

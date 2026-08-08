@@ -14,16 +14,22 @@
 
 - [Overview](Feature-Guides)
   - [Authentication and Players](Authentication-and-Players)
+    - [Account Linking](Account-Linking)
+    - [Steam Sign-In](Steam-Sign-In)
+    - [Custom Token Sign-In](Custom-Token-Sign-In)
   - [Player Profiles](Player-Profiles)
   - [Cloud Saves](Cloud-Saves)
   - [Leaderboards](Leaderboards)
+  - [Remote Config](Remote-Config)
   - [Friends and Presence](Friends-and-Presence)
   - [Game Sessions and Invites](Game-Sessions-and-Invites)
   - [Matchmaking](Matchmaking)
   - [Realtime WebSocket Events](Realtime-WebSocket-Events)
   - [P2P Connectivity and TURN Relay](P2P-Connectivity-and-TURN-Relay)
+  - [Session Browser](Session-Browser)
   - [Server Browser](Server-Browser)
   - [Game Server Fleet (beta)](Game-Server-Fleet)
+  - [Server-Tier API](Server-Tier-API)
 
 ### Self-Hosting
 
@@ -32,6 +38,6 @@
 - [Security](Security)
 - [Quotas, Tiers, and Entitlements](Quotas-Tiers-and-Entitlements)
 
-### Project
+### Development
 
 - [Architecture](architecture)
