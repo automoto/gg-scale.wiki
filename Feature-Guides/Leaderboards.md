@@ -1,6 +1,6 @@
 # Leaderboards
 
-Leaderboards rank player scores per Game Project. Clients discover boards at runtime and read ranked views. A board's submission policy decides whether the client submits scores directly or a trusted server does. Boards can reset on a calendar schedule; each reset starts a new **period**, and the finished periods stay readable.
+Leaderboards rank player scores per Game Project. Clients discover boards at runtime and read ranked views. A board's submission policy decides whether the client submits scores directly or a trusted server does. Boards can reset on a calendar schedule; each reset starts a new **period**, and the finished periods can be fetched.
 
 All routes below use a player session (`X-Session-Token`) plus the Game Project API key, except where a secret key is called out. Boards are created and configured from the Game Project's **Leaderboards** page in the control panel.
 

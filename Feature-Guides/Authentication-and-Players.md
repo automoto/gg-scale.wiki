@@ -4,7 +4,7 @@ Authentication turns a player into a session your game can act for. A player bel
 
 ## Auth methods
 
-Every auth call needs the Game Project's API key and lives under `/v1/auth`. Sign-in, signup, verification, refresh, and password-reset calls do not need a player session. Linking, password changes, and self-service deactivation act on the current player and also need `X-Session-Token`.
+Every auth call needs the Game Project's API key and lives under `/v1/auth`. Sign-in, signup, verification, refresh, password-reset, and deletion-cancel calls do not need a player session. Linking, password changes, self-service deactivation, and deletion requests act on the current player and also need `X-Session-Token`.
 
 - **Anonymous.** `POST /v1/auth/anonymous` with no body. Good for a first launch, before a player commits to a real account. This is the recommended entry point; see [Account Linking](Account-Linking).
 - **Email and password.** `POST /v1/auth/signup` then `POST /v1/auth/login`. Signup returns `202` and sends a verification email; confirm it with `POST /v1/auth/verify`, or request a fresh code with `POST /v1/auth/verify/resend`.
@@ -22,6 +22,10 @@ The `access_token` is a short-lived JWT. Send it as `X-Session-Token` on player 
 - `POST /v1/auth/password` changes the current player's password after checking `current_password`. It revokes every refresh token; the caller's current access token keeps working until it expires.
 - `POST /v1/auth/password-reset` accepts an email and always returns `202`, so it never reveals whether a player exists. When eligible, ggscale emails a code valid for 15 minutes. Complete it with `POST /v1/auth/password-reset/confirm`; success revokes every existing session and refresh token.
 - `POST /v1/auth/disable` deactivates the current player and revokes every session immediately. Credentialed players must supply their password; anonymous and platform-only players can deactivate with the session alone. A Game Project admin can re-enable the player with their data intact.
+- `POST /v1/auth/delete` disables the current player, revokes every session, and schedules their data in this Game Project for permanent deletion after the configured grace period. It does not affect their global account or data in other Game Projects.
+- `POST /v1/auth/delete/cancel` cancels a pending deletion with email and password. It does not use a session token because the delete request already revoked every session.
+
+See [Player Disable and Data Deletion](Player-Data-Deletion) for client examples, the player-account and control-panel flows, cancellation rules, and the purge lifecycle.
 
 New passwords must be 8–72 characters. Code sending has a one-minute per-recipient cooldown, and repeated wrong codes are throttled with `429`.
 

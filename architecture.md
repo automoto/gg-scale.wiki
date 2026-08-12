@@ -2,7 +2,7 @@
 
 ggscale is a single Go binary and one Postgres database. There is no message broker, no cache tier, and no sidecars to deploy alongside it. A deployment fits on one VPS. The same binary also scales out to multiple hosts and regions without a code change.
 
-The binary dispatches on its first argument:
+The service is run with these features and command line options:
 
 - `server` (default). Serves the HTTP and WebSocket API, the matchmaker, the control panel, the player website, and any optional subsystems you turn on.
 - `migrate`. Inspects or repairs migration state (`version`, `force <n>`) without booting the server.
@@ -153,7 +153,7 @@ Two surfaces are server-rendered HTML instead of JSON: the control panel for ope
 
 A default deployment runs with no secrets configured. Keys for player sessions, 2FA, and email verification auto-generate into a `server_secrets` table on first boot, using a race-safe insert and read-back so that several instances starting at once settle on the same key. Supplying your own keys through environment variables is recommended so it keeps it out of database backups. Quotas stay dormant unless a tenant is explicitly marked for enforcement, so a self-hoster is never capped by the tier ladder.
 
-Production is stricter. Config validation refuses to boot on an unsafe or contradictory production posture. It requires an explicit region, a distinct migration URL, non-wildcard CORS, secure cookies, an HTTPS control-panel URL, a metrics token, and real player-JWT and email-verification keys. See [Security](Security) and [Run in Production](Run-in-Production).
+Hardened mode is stricter. Config validation refuses to boot with an unsafe or contradictory live-deployment posture. It requires an explicit region, a distinct migration URL, non-wildcard CORS, secure cookies, an HTTPS control-panel URL, a metrics token, and real player-JWT and email-verification keys. See [Security](Security) and [How to Self-Host gg-scale on a VPS](How-to-Self-Host-gg-scale-on-a-VPS).
 
 Commercial billing lives in a separate closed repository. The open-source build exposes only a declarative entitlement API. An external billing service states a desired tier and feature set for a tenant, and the apply path reuses the same tier update, grant upsert, audit record, and admin email as a human operator's change request. A signed, short-lived handoff token carries a tenant id out to the billing service for an upgrade link. The relay and the game-server fleet are the two entitlement-gated features, and the fleet ships as beta.
 

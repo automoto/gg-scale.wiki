@@ -1,6 +1,6 @@
 # P2P Connectivity and TURN Relay
 
-ggscale's peer-to-peer modes let players connect straight to each other, with ggscale out of the data path. The optional TURN relay covers players who cannot reach each other directly through NAT.
+ggscale's peer-to-peer modes let players connect straight to each other. The optional TURN relay covers players who cannot reach each other directly through NAT.
 
 ## The recommended handshake (`game_session`)
 

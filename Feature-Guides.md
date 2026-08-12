@@ -8,8 +8,9 @@ This page is the map. Each feature below links to its own guide, and every guide
 
 Who a player is, and who they play with.
 
-- [Authentication and Players](Authentication-and-Players) covers anonymous, email/password, Steam, and custom-token sign-in, plus verification, password recovery, and self-service deactivation. A global player account links one person's identity across your games.
+- [Authentication and Players](Authentication-and-Players) covers anonymous, email/password, Steam, and custom-token sign-in, plus verification, password recovery, and player lifecycle. A global player account links one person's identity across your games.
   - [Account Linking](Account-Linking) is the recommended flow: start anonymous, then attach email or Steam later without losing saves, scores, or friends.
+  - [Player Disable and Data Deletion](Player-Data-Deletion) explains reversible deactivation, per-project deletion requests, cancellation, and the permanent purge after a grace period.
   - [Steam Sign-In](Steam-Sign-In) exchanges a Steamworks ticket for a session, with no developer backend.
   - [Custom Token Sign-In](Custom-Token-Sign-In) exchanges a JWT your backend signed, verified by public key, to bridge an existing account system.
 - [Player Profiles](Player-Profiles) hold the per-Game Project identity fields and expose public single-player and batch lookups. The display name lives on the global account and shows in friends lists and leaderboards.

@@ -61,6 +61,14 @@ table on first boot. In production the server requires the marked ones.
 | `SMTP_TLS` | `starttls` | `off`, `starttls`, or `implicit`. |
 | `MAIL_FROM` | `noreply@ggscale.dev` | From address on outbound mail. |
 
+## Player lifecycle
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `PLAYER_DELETE_GRACE_PERIOD` | `720h` | Time a per-Game Project player deletion stays cancellable before the hourly purge sweep can permanently delete the data. Must be a positive Go duration. |
+
+See [Player Disable and Data Deletion](Player-Data-Deletion) for the request, cancellation, and purge lifecycle.
+
 ## Network and CORS
 
 | Variable | Default | Purpose |

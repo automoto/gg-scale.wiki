@@ -15,6 +15,7 @@
 - [Overview](Feature-Guides)
   - [Authentication and Players](Authentication-and-Players)
     - [Account Linking](Account-Linking)
+    - [Player Disable and Data Deletion](Player-Data-Deletion)
     - [Steam Sign-In](Steam-Sign-In)
     - [Custom Token Sign-In](Custom-Token-Sign-In)
   - [Player Profiles](Player-Profiles)
@@ -33,7 +34,7 @@
 
 ### Self-Hosting
 
-- [Run in Production](Run-in-Production)
+- [How to Self-Host gg-scale on a VPS](How-to-Self-Host-gg-scale-on-a-VPS)
 - [Configuration Reference](Configuration-Reference)
 - [Security](Security)
 - [Quotas, Tiers, and Entitlements](Quotas-Tiers-and-Entitlements)
