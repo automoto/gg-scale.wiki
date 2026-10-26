@@ -36,6 +36,9 @@
 
 - [How to Self-Host gg-scale on a VPS](How-to-Self-Host-gg-scale-on-a-VPS)
 - [Configuration Reference](Configuration-Reference)
+- [Relay Operations](Relay-Operations)
+- [Process Lifecycle](Process-Lifecycle)
+- [Operator Tokens](Operator-Tokens)
 - [Security](Security)
 - [Quotas, Tiers, and Entitlements](Quotas-Tiers-and-Entitlements)
 

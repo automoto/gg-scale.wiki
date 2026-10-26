@@ -80,15 +80,30 @@ See [Player Disable and Data Deletion](Player-Data-Deletion) for the request, ca
 ## Relay (P2P TURN)
 
 Off unless `FEATURE_P2P_RELAY_ENABLED=true` with a shared secret. See
-[P2P Connectivity and TURN Relay](P2P-Connectivity-and-TURN-Relay).
+[P2P Connectivity and TURN Relay](P2P-Connectivity-and-TURN-Relay) for clients
+and [Relay Operations](Relay-Operations) for relay nodes and their settings.
 
 | Variable | Default | Purpose |
 |---|---|---|
 | `FEATURE_P2P_RELAY_ENABLED` | `false` | Relay kill switch. |
 | `RELAY_SHARED_SECRET` | empty | TURN-REST signing secret (>= 32 bytes). Supports `_FILE`. |
-| `RELAY_URLS` | empty | Comma-separated `turn:`/`turns:` URIs clients dial. Required when the issuer is on. |
+| `PLATFORM_ADMIN_TOKEN` | empty | Enables `/v1/admin/relay-nodes` for registering relay nodes (>= 32 bytes). Supports `_FILE`. |
+| `RELAY_PROBE_TOKEN` | empty | Bearer token the probe sends to relay nodes; set it to their `LIFECYCLE_TOKEN`. Supports `_FILE`. |
+| `RELAY_EMBEDDED_URLS` | empty | URIs to advertise for the relay embedded in this server, when clients reach it at another port or hostname. |
 | `RELAY_STUN_URLS` | empty | Optional `stun:`/`stuns:` URIs. |
 | `RELAY_PUBLIC_IP` / `RELAY_UDP_PORT` | `` / `3478` | Relay listener address. |
+
+`RELAY_URLS` has been removed; an API server with it set refuses to start. See
+[Upgrading from `RELAY_URLS`](Relay-Operations#upgrading-from-relay_urls).
+
+## Process lifecycle
+
+Read by the API server and relay nodes. See [Process Lifecycle](Process-Lifecycle).
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `LIFECYCLE_TOKEN` | empty | Bearer token for `/lifecycle`; enables drain and resume (>= 32 bytes). Supports `_FILE`. |
+| `DRAIN_TIMEOUT` | `30s` API, `0s` relay | How long `SIGTERM` waits for in-flight work. Set the container stop timeout above it. |
 
 ## Matchmaking
 

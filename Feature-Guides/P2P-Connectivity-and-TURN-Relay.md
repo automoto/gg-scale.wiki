@@ -15,9 +15,9 @@ ggscale's peer-to-peer modes let players connect straight to each other. The opt
 
 ## TURN relay
 
-When a direct connection fails, a relay forwards traffic between peers. Ask for short-lived credentials with `POST /v1/relay/credentials`, optionally scoped to a `match_id`. The response holds a `username`, `password`, `ttl`, `realm`, and the `urls` and `stun_urls` to feed into your ICE configuration.
+When a direct connection fails, a relay forwards traffic between peers. Ask for short-lived credentials with `POST /v1/relay/credentials`, optionally scoped to a `match_id`. The response holds a `username`, `password`, `ttl` and `realm`, the `urls` and `stun_urls` to feed into your ICE configuration, and the `region` the relays were chosen from. Pass `?region=<name>` to prefer relays in one region.
 
-The relay is off unless the operator enables it. It turns on with `FEATURE_P2P_RELAY_ENABLED` plus the relay URLs and shared secret. See the Configuration Reference for the full set.
+The relay is off unless the operator enables it. It turns on with `FEATURE_P2P_RELAY_ENABLED` and a shared secret, plus either a relay embedded in the API server or registered relay nodes. See [Relay Operations](Relay-Operations).
 
 ## Example
 

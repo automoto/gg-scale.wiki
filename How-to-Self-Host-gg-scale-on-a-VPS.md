@@ -495,7 +495,8 @@ services:
     networks:
       - frontend
       - backend
-    stop_grace_period: 30s
+    # Above DRAIN_TIMEOUT (30s) plus the shutdown that follows; see Process-Lifecycle.
+    stop_grace_period: 120s
     logging: *default-logging
 
   caddy:
