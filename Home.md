@@ -1,12 +1,21 @@
-# gg-scale
+# GG Scale
 
-ggscale is an open-source backend for multiplayer games. One Go binary and one Postgres database provide player authentication (including Steam), account linking and recovery, cloud saves, remote config, leaderboards, friends, lobbies, matchmaking, P2P relay, and a beta dedicated-server fleet with the backend of your choice.
+GG Scale is an open-source backend for multiplayer games. It is one Go binary and one Postgres database.
 
-A deployment fits on a single VPS and can scale out to multiple hosts and regions without adding a message broker or separate cache tier.
+It gives you these features:
+
+- Player sign-in: anonymous, email and password, Steam, and custom token.
+- Account linking and account recovery.
+- Cloud saves, remote config, and leaderboards.
+- Friends, presence, game sessions, and parties.
+- Matchmaking and a P2P relay (TURN).
+- A dedicated-server fleet and a server browser. Both are beta.
+
+A deployment can run on one VPS. You can add more hosts and regions later. You do not need a message broker or a separate cache.
 
 ## Where to go next
 
-- **Integrate your game.** Start with the [Quickstart](Quickstart), then read [Core Concepts](Core-Concepts) and the [Feature Guides](Feature-Guides).
-- **Use the API.** Browse the generated [API reference](https://automoto.github.io/ggscale-api-docs/) for the complete wire contract.
-- **Use gg-scale Cloud Service** You can sign up to use the hosted version of gg-scale at https://ggscale.com
-- **Self-host the server.** Follow [How to Self-Host gg-scale on a VPS](How-to-Self-Host-gg-scale-on-a-VPS) for the complete setup and operations walkthrough.
+- To connect your game, start with the [Quickstart](Quickstart). Then read [Core Concepts](Core-Concepts) and the [Feature Guides](Feature-Guides).
+- To find a route, use the [API reference](https://automoto.github.io/ggscale-api-docs/). It lists every endpoint.
+- To use the hosted service, sign up at [ggscale.com](https://ggscale.com).
+- To run your own server, follow [How to Self-Host GG Scale on a VPS](How-to-Self-Host-gg-scale-on-a-VPS).

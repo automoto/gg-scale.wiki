@@ -1,16 +1,18 @@
 # Session Browser
 
-The session browser lists open, public game sessions in the caller's Game Project so a player can pick a lobby and join it; this is the classic P2P server-browser flow. It complements the matchmaker and join codes, and does not replace them. For persistent dedicated servers that stay up between matches, use the [Server Browser](Server-Browser) instead.
+The session browser lists the open, public game sessions in the caller's Game Project. A player can select a lobby from the list and join it. The session browser adds to the matchmaker and join codes. It does not replace them.
+
+For dedicated servers that stay up between matches, use the [Server Browser](Server-Browser).
 
 ## Which discovery path
 
 | Path | Use it when |
 | --- | --- |
-| **Session browser** (`GET /v1/game-sessions`) | The player wants to see the available lobbies and choose one by map, mode, player count, or host name. |
-| **Matchmaker** (`POST /v1/matchmaker/tickets`) | The game should pick for the player: skill- or mode-based matching with no lobby list in the UI. |
-| **Join code** (`GET /v1/game-session?joinCode=…`) | The player received a code out of band (voice chat, invite) and wants to join that exact session, including a private one. |
+| Session browser (`GET /v1/game-sessions`) | The player wants to see the lobbies and select one by map, mode, player count, or host name. |
+| Matchmaker (`POST /v1/matchmaker/tickets`) | The game selects for the player, by skill or mode. The UI shows no lobby list. |
+| Join code (`GET /v1/game-session?joinCode=…`) | The player got a code by voice chat or an invite, and wants to join that session. This includes a private session. |
 
-A private session (`"private": true` at creation) is never in the browser, for any caller. It stays reachable only by join code or invite, and only for the host, members, and invitees. Matchmade sessions are private, so the matchmaker's sessions never show in the browser.
+The browser never lists a private session (`"private": true` at creation). Only the host, members, and invited players can find a private session, by join code or invite. [Matchmaking](Matchmaking) creates private sessions, so they never show in the browser.
 
 ## List sessions
 
@@ -38,25 +40,28 @@ curl -s http://localhost:8080/v1/game-sessions \
 }
 ```
 
-Join a listed session with the normal join endpoint, `POST /v1/game-session/{id}/join`, using the returned `session_id` as `{id}`. The response above contains public fields only; join codes and peer addresses are not in it, and peers become visible after the join succeeds.
+To join a listed session, call `POST /v1/game-session/{id}/join` with the `session_id`. See [Game Sessions and Invites](Game-Sessions-and-Invites). The list shows public fields only. It does not show join codes or peer addresses. A player sees the peers after the join succeeds.
 
 ### Filters and pagination
 
-- `title_id` returns only sessions created with this `title_id`. Use it to separate game modes or playlists that share one Game Project.
-- `limit` sets the page size; default 50, maximum 100.
-- `cursor` is the opaque cursor from the previous page's `next_cursor`. An empty `next_cursor` means the last page. The parameters match the friends and storage list endpoints.
+| Parameter | Effect |
+| --- | --- |
+| `title_id` | Return only sessions with this `title_id`. Use it to keep game modes or playlists in one Game Project apart. |
+| `limit` | Page size. Default 50, maximum 100. |
+| `cursor` | The `next_cursor` value from the previous page. An empty `next_cursor` means the last page. |
 
 ## What is listed
 
-A session appears in the browser only while all of these hold:
+The browser lists a session only when all of these are true:
 
-- it is public (`"private": false`, the default) and in the `open` state,
-- it has not expired (`expires_at` is in the future; member heartbeats extend it),
-- it has room (`player_count < max_players`),
-- at least one member sent a heartbeat in the last 30 seconds.
+- It is public (`"private": false`, the default).
+- Its state is `open`.
+- It has not expired. Member heartbeats extend `expires_at`.
+- It has space: `player_count` is less than `max_players`.
+- At least one member sent a heartbeat in the last 30 seconds.
 
-`player_count` counts the members seen in that same 30-second heartbeat window, the window the roster and capacity checks also use. A lobby whose members all stopped heartbeating is a ghost nobody can play in, so it drops out of the list even before it expires. Keep the host heartbeating (`POST /v1/game-session/{id}/heartbeat`) while the lobby waits for players.
+`player_count` counts the members with a heartbeat in the last 30 seconds. The join check uses the same count. If all members stop their heartbeats, nobody can play in the lobby. So the lobby leaves the list before it expires. Keep the host sending heartbeats (`POST /v1/game-session/{id}/heartbeat`) while the lobby waits for players.
 
-A full session can still be *joined* up to `max_players`; the browser only stops listing it. A race between two players joining the last slot resolves at the join endpoint: the loser gets `409 Conflict` and should refresh the list.
+Two players can try to join the last free slot at the same time. The join route decides. The second player gets `409 session is full` and must get the list again.
 
-[Full reference](https://automoto.github.io/ggscale-api-docs/): the `/v1/game-sessions` operation. See also [Game Sessions and Invites](Game-Sessions-and-Invites).
+[Full reference](https://automoto.github.io/ggscale-api-docs/): the `/v1/game-sessions` operation.

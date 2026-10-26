@@ -1,16 +1,19 @@
 # Quickstart
 
-The goal here is a running server and your first authenticated API call in under ten minutes. This uses the local development stack, so you need Docker and Git installed.
+This guide starts a local GG Scale server and makes your first API call. You need Git, Make, and Docker. Docker must be running.
 
 ## 1. Clone and start
 
 ```bash
 git clone https://github.com/automoto/gg-scale.git
 cd gg-scale
+cp .env.example .env
 make up
 ```
 
-`make up` starts three containers: the `ggscale-server` binary, Postgres, and Mailpit (an SMTP catcher with a web inbox at http://localhost:8025). The server listens on http://localhost:8080. The database migrates itself on startup, and any secrets the server needs are generated on first run.
+`make up` stops if `.env` is missing.
+
+`make up` starts three containers: Postgres, Mailpit, and `ggscale-server`. Mailpit catches all email. Its inbox is at http://localhost:8025. The server listens on http://localhost:8080. At first start, the server applies the database migrations and generates the secrets it needs.
 
 ## 2. Check health
 
@@ -18,27 +21,42 @@ make up
 curl -s localhost:8080/v1/healthz
 ```
 
-You get back `{"status":"ok"}` and an `X-API-Version: v1` response header. If the call hangs or the connection refuses, give the containers a few more seconds and check `make logs`.
+The response is `{"status":"ok","version":"v1","commit":"..."}`. If the connection fails, wait a few seconds and look at `make logs`.
 
 ## 3. Create the first admin
 
-The control panel stays locked until you claim it with a one-time bootstrap token.
+The control panel stays locked until you claim it with a one-time bootstrap token. Print the token:
 
 ```bash
-cat ./data/bootstrap.token
+make bootstrap-token
 ```
 
-The same token prints in `make logs` at first startup. Open http://localhost:8080/v1/control-panel/setup, paste the token, and set an email and password for the first platform admin. Then sign in.
+1. Open http://localhost:8080/v1/control-panel/setup.
+2. Paste the token. Set an email and a password for the first platform admin.
+3. The control panel sends a 6-digit code to that email and opens the verify page. Open Mailpit at http://localhost:8025 and copy the code.
+4. Type the code on the verify page. The code expires after 15 minutes. After the code is accepted, you are signed in.
 
-## 4. Make an Account Tenant, Game Project, and API key
+## 4. Create an Account Tenant and a Game Project
 
-Inside the control panel, create an **Account Tenant** for your studio or game brand and a **Game Project** for the game or environment. Creating them mints an API key. Copy it now, because it is hashed at rest and cannot be shown again. Your game sends this key on every player-facing call.
+1. Click **+ New Account Tenant**.
+2. Type a name for the Account Tenant, for example your studio. Type a name for the starter Game Project, for example your game.
+3. Click **Create Account Tenant**.
 
-The API and data model keep `tenant` and `project` in paths and field names. The control panel and this wiki use the friendlier names Account Tenant and Game Project.
+The control panel also shows a first API key. Do not use this key in a game client. It has no scopes, so the matchmaking routes return 403 for it.
 
-## 5. First authenticated call
+## 5. Create a publishable key
 
-Ask for an anonymous player session. Swap in the API key you just copied.
+1. Open the **API keys** page of your Account Tenant. Click **+ New API key**.
+2. In **Game Project**, select your Game Project. Player sign-in needs a key that is pinned to one Game Project.
+3. In **Type**, select **Publishable**. This key type is for game clients.
+4. Type a name and click **Create API key**.
+5. Copy the key now. The control panel shows it only one time.
+
+Keys that you create on this page always have the `matchmaker` scope.
+
+## 6. Make your first call
+
+Get an anonymous player session. Use the key from step 5.
 
 ```bash
 curl -s http://localhost:8080/v1/auth/anonymous \
@@ -46,19 +64,19 @@ curl -s http://localhost:8080/v1/auth/anonymous \
   -H "Authorization: Bearer <api_key>"
 ```
 
-The response holds an `access_token`, a `refresh_token`, and a `player_id`:
+The response has the player session:
 
 ```json
 {
   "access_token": "eyJ...",
   "refresh_token": "...",
   "player_id": 1,
-  "external_id": "anon-...",
+  "external_id": "anon_...",
   "expires_at": "2026-08-01T00:00:00Z"
 }
 ```
 
-The `access_token` is the player session token. Send it as the `X-Session-Token` header on calls that act for that player. Here is a profile read:
+Read the player profile. Send the `access_token` in the `X-Session-Token` header:
 
 ```bash
 curl -s http://localhost:8080/v1/profile \
@@ -66,13 +84,15 @@ curl -s http://localhost:8080/v1/profile \
   -H "X-Session-Token: <access_token>"
 ```
 
-The API key says which game is calling, and the session token says which player it is calling for.
+[Core Concepts](Core-Concepts) explains the two headers.
 
 ## Where to go next
 
-Read [Core Concepts](Core-Concepts) to understand the pieces you just used, or jump to the Feature Guides for a specific system.
+- [Onboarding a New Game](onboarding) adds your team and connects a game client.
+- [Core Concepts](Core-Concepts) explains Account Tenants, Game Projects, keys, and players.
+- [Feature Guides](Feature-Guides) has one guide for each feature.
 
-## Stopping and resetting
+## Stop and reset
 
-- `make down` stops the stack and keeps your data.
-- `make clean` stops the stack and deletes its volumes, which resets the bootstrap token and every Account Tenant.
+- `make down` stops the stack. Your data stays.
+- `make clean` stops the stack and deletes the database volume. This removes all admins and Account Tenants. At the next `make up`, the server writes a new bootstrap token.

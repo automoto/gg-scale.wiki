@@ -1,28 +1,53 @@
 # Game Server Fleet (beta)
 
-The fleet allocates dedicated game servers on demand instead of asking you to run them yourself. It is **beta** and not part of the GA feature set, so expect it to change.
+The fleet gives you dedicated game servers when a match needs one. This feature is beta. It is not part of the GA feature set, and it can change.
 
-## Enabling it
+## Turn it on
 
-The fleet is off by default. An operator turns it on with `FEATURE_FLEET_ENABLED` and picks a backend with `FLEET_BACKEND`:
+The fleet is off by default. The operator sets `FEATURE_FLEET_ENABLED=true` and selects a backend with `FLEET_BACKEND`:
 
-- **Agones** runs game servers on Kubernetes with Agones for lifecycle and autoscaling.
-- **Plugin** hands allocation to an out-of-tree gRPC plugin for custom infrastructure, selected with `FLEET_BACKEND=plugin:<name>` and discovered through `FLEET_PLUGIN_DIR`.
+- `agones` runs game servers on Kubernetes. [Agones](https://agones.dev/site/docs/) controls their lifecycle and autoscaling.
+- `plugin:<name>` sends allocation to an out-of-tree gRPC plugin for your own infrastructure. The server finds the plugin binary in `FLEET_PLUGIN_DIR`.
 
-The former in-process Docker backend has been removed. For a single-host allocator, use a fleet plugin rather than `DOCKER_*` or `GAME_SERVER_PUBLIC_IP` settings.
+There is no Docker backend. For a single-host allocator, use a fleet plugin. The `DOCKER_*` and `GAME_SERVER_PUBLIC_IP` settings do not exist.
 
-See the [Configuration Reference](Configuration-Reference) for the full backend settings.
+See [Configuration Reference](Configuration-Reference#fleet-beta) for all fleet settings.
 
 ## Access control
 
-Fleet allocation is gated twice. The API key needs the `fleet` scope, and the Account Tenant needs the `dedicated_servers` entitlement. A caller missing either gets `403`.
+| Requirement | Without it |
+| --- | --- |
+| The Account Tenant or Game Project has the `dedicated_servers` feature grant ("Dedicated game-server fleets"). | `403`. |
+| The API key has the `fleet` scope. | `403`. |
+| The server has a fleet backend. | `503 fleet backend not configured`. |
 
-## Allocating through matchmaking
+An Account Tenant can ask for the grant with a change request. See [Quotas, Tiers, and Entitlements](Quotas-Tiers-and-Entitlements).
 
-The usual way to get a server is the `fleet_allocation` matchmaking mode. A matched group is handed a provisioned server's address in the ticket result. See [Matchmaking](Matchmaking).
+## Create a fleet template
+
+A fleet template connects a fleet name in GG Scale to your backend. Each Game Project has its own templates.
+
+1. In the control panel, open the Game Project and select **Fleets**.
+2. Select **New fleet**.
+3. Type a **Name**. Matchmaking tickets use this name in the `fleet` field.
+4. Select the backend and fill in its settings:
+   - Agones: `fleet_name` is the name of the Agones `Fleet` resource. `namespace` is optional. The default is `AGONES_NAMESPACE`. You can add selector labels.
+   - Plugin: add the key and value pairs that your plugin reads.
+
+To create a template, you need the `dedicated_servers` grant. You also need the grant for the backend: `fleet_agones_backend` or `fleet_plugin_backend`.
+
+A ticket with a `fleet` name that has no template gets `400 unknown fleet`.
+
+## Allocate through matchmaking
+
+The usual way to get a server is the `fleet_allocation` matchmaking mode. The matched group gets the address of a new server in the ticket result. See [Matchmaking](Matchmaking#result-modes).
 
 ## Agones lifecycle
 
-On the Agones backend, your server binary must follow the Agones SDK lifecycle: call `Ready()` on startup, answer `Health()` checks, and handle `Shutdown()`. Describe the deployment in a `Fleet` custom resource that sets the transport, health check delays, port policy, and the pinned image digest.
+On the Agones backend, your server binary must use the [Agones SDK](https://agones.dev/site/docs/guides/client-sdks/). It calls `Ready()` when it starts, sends `Health()` pings, and calls `Shutdown()` when the match ends. You describe the deployment in an [Agones Fleet](https://agones.dev/site/docs/reference/fleet/) resource.
 
-[Full reference](https://automoto.github.io/ggscale-api-docs/): the `/v1/fleets/*` operations. The k3s and Agones test stack lives in the `bw-ops` repo under `dev/fleet-agones/`.
+## Related
+
+- [Server Browser](Server-Browser) lists dedicated servers that stay up between matches. It uses the same feature grant.
+
+[Full reference](https://automoto.github.io/ggscale-api-docs/): the `/v1/fleets/*` operations.

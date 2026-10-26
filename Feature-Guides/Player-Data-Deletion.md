@@ -1,16 +1,20 @@
 # Player Disable and Data Deletion
 
-Player disable and player data deletion are separate lifecycle actions. Both are scoped to one Game Project: neither changes the player's global ggscale account nor their data in another Game Project.
+Disable and data deletion are two different actions. Each action applies to one Game Project only. Neither action changes the global player account of the player or their data in other Game Projects.
 
 | Action | Immediate effect | Recovery |
 |---|---|---|
-| Disable | Blocks sign-in and revokes every session. All player data stays intact. | An operator with player-management permission can re-enable the player. |
-| Request deletion | Disables the player, revokes every session, and starts the deletion grace period. | The player or an operator can cancel before the purge runs. |
-| Purge | Permanently removes the per-project player and associated data. | None. |
+| Disable | Stops sign-in and revokes all sessions. All player data stays. | An operator with player-management permission can enable the player again. |
+| Request deletion | Disables the player, revokes all sessions, and starts the grace period. | Before the purge, the person who made the request can cancel it. A player cannot cancel a request from the Game Project team. |
+| Purge | Deletes the player and its data in the Game Project. | None. |
+
+## Password rule
+
+A player who has a password must send it again to disable or to request deletion. A player with no password sends an empty object. This includes anonymous players, Steam players, custom-token players, and players that joined through an invite to a global account.
 
 ## Disable a player
 
-Call `POST /v1/auth/disable` with the Game Project API key and the player's current session. A credentialed player must also re-enter their password; an anonymous player sends an empty object.
+Call `POST /v1/auth/disable` with the Game Project API key and the current session of the player.
 
 ```bash
 curl -i -X POST http://localhost:8080/v1/auth/disable \
@@ -20,11 +24,11 @@ curl -i -X POST http://localhost:8080/v1/auth/disable \
   -d '{"password":"<current_password>"}'
 ```
 
-Success returns `204 No Content`. Every access and refresh token is invalid immediately, and further sign-in attempts fail until a Game Project operator re-enables the player. Disabling never schedules deletion.
+Success returns `204 No Content`. All access and refresh tokens stop working immediately. Sign-in fails until an operator enables the player again. Disable does not schedule deletion.
 
 ## Request permanent deletion
 
-Call `POST /v1/auth/delete` with the same authentication and password rules as disable.
+Call `POST /v1/auth/delete`. It uses the same authentication and password rule as disable.
 
 ```bash
 curl -s -X POST http://localhost:8080/v1/auth/delete \
@@ -34,7 +38,7 @@ curl -s -X POST http://localhost:8080/v1/auth/delete \
   -d '{"password":"<current_password>"}'
 ```
 
-Success returns the request time and the time at which the player becomes eligible for purge:
+Success returns the time of the request and the time when the purge can start:
 
 ```json
 {
@@ -43,11 +47,11 @@ Success returns the request time and the time at which the player becomes eligib
 }
 ```
 
-The request immediately disables the player and revokes every session. Store or display `scheduled_purge_at` so the player knows how long cancellation remains available. A second request while deletion is pending returns `409` and does not restart the timer.
+The request disables the player and revokes all sessions immediately. Show `scheduled_purge_at` to the player, so they know the last time to cancel. A second request while a deletion is pending returns `409`. It does not restart the timer.
 
 ## Cancel a pending deletion
 
-Credentialed players cancel with `POST /v1/auth/delete/cancel`. This route uses the Game Project API key plus email and password, but no `X-Session-Token`: the deletion request revoked the player's sessions and disabled normal sign-in.
+A player with a password can cancel with `POST /v1/auth/delete/cancel`. Send the Game Project API key, the email, and the password. Do not send `X-Session-Token`. The deletion request revoked all sessions and blocks sign-in.
 
 ```bash
 curl -i -X POST http://localhost:8080/v1/auth/delete/cancel \
@@ -56,50 +60,54 @@ curl -i -X POST http://localhost:8080/v1/auth/delete/cancel \
   -d '{"email":"player@example.com","password":"<current_password>"}'
 ```
 
-Success returns `204 No Content`. Unknown email, wrong password, and no pending deletion all return the same `404`, so the route does not reveal deletion state.
+| Status | Meaning |
+|---|---|
+| `204 No Content` | The deletion is cancelled. |
+| `404` | The email is unknown, the password is wrong, or no deletion is pending. All three give the same answer, so the route does not show deletion state. |
+| `403 delete_requested_by_team` | The Game Project team requested this deletion. The player cannot cancel it. Only an operator can. GG Scale sends this answer only after the password is correct. |
 
-Anonymous players have no credentials for this route. They can cancel through a linked global account in the player account portal, or ask a Game Project operator to cancel the request.
+A player with no password cannot use this route. If the player has a linked global account, they can cancel on the [Player Accounts](Player-Accounts) website. If not, an operator must cancel the request.
 
-Cancellation only removes the disable created by the deletion request. If an operator had already suspended the player, that suspension remains after cancellation. An ordinary re-enable action is rejected while deletion is pending; cancel the deletion first.
+Cancel removes only the disable that the deletion request made. If an operator disabled the player before the request, the player stays disabled after cancel. While a deletion is pending, an operator cannot enable the player. Cancel the deletion first.
 
-## Player account portal
+## Player Accounts website
 
-A player with a linked global account can manage the request without going through the game client:
+A player with a linked global account can manage deletion outside the game:
 
-1. Sign in under `/v1/players/account/`.
-2. Find the game under linked projects and choose **Delete data**.
-3. Review the project name and grace period, then confirm.
-4. Use **Cancel deletion** from the pending-deletion state if they change their mind.
+1. Sign in at `/v1/players/account/`.
+2. Find the game in the list of linked Game Projects and select **Delete data**.
+3. Read the Game Project name and the grace period, then confirm.
+4. To stop the deletion, select **Cancel deletion**.
 
-The account link cannot be removed while deletion is pending, so the player does not accidentally lose this cancellation path.
+The player cannot unlink a Game Project while a deletion is pending. This keeps the cancel path open. A player cannot cancel a request from the Game Project team on this website either. See [Player Accounts](Player-Accounts).
 
 ## Control panel
 
-An operator with player-management permission can open **Account Tenant → Game Project → Players → Player** and:
+An operator with player-management permission can open **Account Tenant → Game Project → Players → Player** and do these actions:
 
-- disable or re-enable the player without deleting data;
-- request deletion on the player's behalf;
-- see the scheduled purge time; or
-- cancel a pending deletion.
+- Disable or enable the player. This does not delete data.
+- Request deletion for the player.
+- See the scheduled purge time.
+- Cancel a pending deletion.
 
-Requests and cancellations made through the control panel are written to the platform audit log. The eventual purge writes a `player.purge` service audit event.
+The platform audit log records requests and cancels from the control panel. The purge writes a `player.purge` service audit event.
 
 ## What the purge removes
 
-After the grace period, the hourly background sweep permanently deletes the player's row and associated data in that Game Project, including sessions, presence, leaderboard entries, cloud-save storage, matchmaking tickets, game invites, and hosted or joined game-session data.
+A background job runs each hour. After the grace period, it deletes the player row and its data in that Game Project. This includes sessions, presence, leaderboard entries, cloud saves, matchmaking tickets, game invites, and game sessions that the player hosted or joined.
 
-The global player account and data in other Game Projects remain. Historical audit records also remain, but references to the deleted player are cleared where required.
+The global player account and data in other Game Projects stay. Audit records also stay, but GG Scale removes references to the deleted player where necessary.
 
-`scheduled_purge_at` is the eligibility time, not a promise of deletion at that exact second. The purge normally runs on the next hourly sweep. If cancellation races with the purge, one operation completes first; cancellation cannot restore data after the purge wins.
+`scheduled_purge_at` is the earliest time of the purge. The purge usually occurs on the next hourly run. If a cancel and the purge occur at the same time, the first one to finish wins. A cancel cannot bring back data after the purge.
 
 ## Configure the grace period
 
-Self-hosted deployments set `PLAYER_DELETE_GRACE_PERIOD` to a positive Go duration. The default is `720h` (30 days):
+On a self-hosted server, set `PLAYER_DELETE_GRACE_PERIOD` to a positive Go duration. The default is `720h` (30 days):
 
 ```env
 PLAYER_DELETE_GRACE_PERIOD=720h
 ```
 
-Changing this value affects when pending requests become eligible for the background purge. Choose a period that matches the promises and legal obligations in your own privacy policy.
+This value controls when pending requests become ready for the purge. Select a period that agrees with your privacy policy and your legal obligations.
 
 [Full reference](https://automoto.github.io/ggscale-api-docs/): `POST /v1/auth/disable`, `POST /v1/auth/delete`, and `POST /v1/auth/delete/cancel`.

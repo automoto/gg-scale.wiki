@@ -1,29 +1,36 @@
 # Custom Token Sign-In
 
-Custom tokens let a developer-run backend own player identity. The backend signs a short-lived JWT for a player, the game client exchanges it at `POST /v1/auth/custom-token`, and ggscale verifies the signature and mints a session. Use it when you already have accounts (a website, an existing game backend) and want ggscale to follow them.
+With custom tokens, your own backend controls player identity. Your backend signs a short-lived JWT for a player. The game client sends the JWT to `POST /v1/auth/custom-token`. GG Scale checks the signature and returns a session. Use this method when you already have accounts, for example on a website or a game backend.
 
-Verification is public-key based. Your backend signs with a private key that never leaves your infrastructure, and ggscale stores only the public key. A ggscale database leak therefore exposes nothing that can mint player sessions.
+Your backend signs with a private key. The private key stays on your servers. GG Scale stores only the public key. Thus, a leak of the GG Scale database does not let an attacker make player sessions.
 
-> **Breaking change.** Before 2026-08, custom tokens used a shared HS256 secret. That scheme is removed. Generate a keypair, switch your signer to EdDSA (or RS256), and save the public key in the control panel.
+## 1. Make a key pair
 
-## 1. Generate a keypair
-
-Ed25519 is recommended; it is small, fast, and misuse-resistant:
+Use Ed25519 if your JWT library supports it:
 
 ```sh
 openssl genpkey -algorithm ed25519 -out custom-token-private.pem
 openssl pkey -in custom-token-private.pem -pubout -out custom-token-public.pem
 ```
 
-RSA (2048-bit minimum) also works if your JWT library lacks EdDSA support; sign with `RS256`.
+You can also use an RSA key of 2048 bits or more, and sign with `RS256`. The key type sets the algorithm: `EdDSA` for an Ed25519 key, `RS256` for an RSA key. GG Scale rejects all other algorithms.
 
-## 2. Configure ggscale
+## 2. Configure GG Scale
 
-In the control panel, open **Account Tenant settings** → **Custom token sign-in** and paste the contents of `custom-token-public.pem`. Saving an empty value disables custom-token sign-in. The private key stays on your backend.
+In the control panel, open **Account Tenant settings** and go to **Custom token sign-in**. Paste the contents of `custom-token-public.pem` and save. To turn off custom-token sign-in, save an empty value.
+
+The key applies to all Game Projects in the Account Tenant. Each player belongs to the Game Project of the API key that the client sends.
 
 ## 3. Sign tokens on your backend
 
-The token must carry `external_id` (your stable user id), a short `exp`, and the audience `ggscale-custom-token`:
+The token must have these claims:
+
+- `external_id` is your stable user id. It must not be empty.
+- `aud` must be `ggscale-custom-token`.
+- `exp` is required. Keep it short, a few minutes.
+- `iat` is optional. If you set it, it must not be more than 5 minutes in the future.
+
+GG Scale allows 30 seconds of clock difference when it checks `exp`.
 
 ```go
 token := jwt.NewWithClaims(jwt.SigningMethodEdDSA, jwt.MapClaims{
@@ -34,9 +41,11 @@ token := jwt.NewWithClaims(jwt.SigningMethodEdDSA, jwt.MapClaims{
 signed, err := token.SignedString(ed25519PrivateKey)
 ```
 
-Keep `exp` short, in minutes. The token is single-purpose: your backend hands it to the game client, and the client exchanges it immediately.
+Do not start `external_id` with `anon_`, `user_`, or `steam:`. GG Scale uses these prefixes for anonymous, email, and Steam players. A token with such an id signs in as the GG Scale player that has that id in the Game Project. Add your own prefix, for example `acme:42`.
 
-## 4. Exchange it in the client
+Your backend gives the token to the game client, and the client sends it immediately. GG Scale accepts a token more than one time until it expires, so keep `exp` short.
+
+## 4. Send the token from the client
 
 ```bash
 curl -s -X POST http://localhost:8080/v1/auth/custom-token \
@@ -45,18 +54,19 @@ curl -s -X POST http://localhost:8080/v1/auth/custom-token \
   -d '{"token":"eyJhbGciOiJFZERTQSIs..."}'
 ```
 
-The response is the standard session shape (`access_token`, `refresh_token`, `player_id`, `expires_at`). The first exchange for an `external_id` creates the player, and later exchanges return the same player.
+The response has the same session fields as the other auth calls (`access_token`, `refresh_token`, `player_id`, `expires_at`). The first call for an `external_id` creates the player. Later calls return the same player.
 
 ## Common errors
 
 | Status | Meaning | Fix |
 | --- | --- | --- |
-| 400 | No public key configured for the Account Tenant. | Save the key in the control panel. |
-| 401 | Signature, algorithm, `aud`, or `exp` check failed. | One opaque error by design; check key, algorithm (EdDSA/RS256), audience, and clock. |
-| 403 | Player banned, or the Account Tenant hit its player limit. | Not a token problem. |
+| `400` | The Account Tenant has no public key. | Save the key in the control panel. |
+| `401` | The signature, algorithm, `aud`, `exp`, `iat`, or `external_id` check failed. All of these failures give the same error. | Check the key, the algorithm, the audience, and the server clock. |
+| `403 account banned` | The Account Tenant banned this player. | This is not a token problem. |
+| `403 player creation is disabled` | The Account Tenant is at its player limit. This occurs only for a new `external_id`. | Raise the limit. See [Quotas, Tiers, and Entitlements](Quotas-Tiers-and-Entitlements). |
 
-## Key rotation
+## Change the key
 
-Save a new public key in the control panel and switch your backend's private key at the same time. Tokens signed with the old key stop verifying immediately; they live for minutes, so a brief deploy-window overlap is the only coordination needed.
+Save the new public key in the control panel. At the same time, change the private key on your backend. Tokens signed with the old key stop working immediately. Tokens are valid for only a few minutes, so do the two changes in the same deploy.
 
 [Full reference](https://automoto.github.io/ggscale-api-docs/): the `/v1/auth/custom-token` operation.

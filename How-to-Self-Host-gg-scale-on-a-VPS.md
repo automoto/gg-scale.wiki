@@ -1,15 +1,15 @@
-# How to Self-Host gg-scale on a VPS
+# How to Self-Host GG Scale on a VPS
 
-This guide runs one gg-scale server on one Ubuntu VPS with Docker Compose:
+This guide runs one GG Scale server on one Ubuntu VPS with Docker Compose:
 
 ```text
-Internet --443--> Caddy (TLS) --> gg-scale :8080 --> PostgreSQL :5432
+Internet --443--> Caddy (TLS) --> ggscale :8080 --> PostgreSQL :5432
                                      |
                                      +--> your SMTP relay
 ```
 
-Only Caddy publishes host ports. PostgreSQL and the gg-scale HTTP port stay on
-private Docker networks.
+Only Caddy publishes host ports (step 12 adds UDP ports for the relay).
+PostgreSQL and the GG Scale HTTP port stay on private Docker networks.
 
 One host is not high availability. If the VPS or its disk fails, the service
 stops. Keep off-host backups (step 9).
@@ -22,10 +22,10 @@ in this guide. See [Game Server Fleet](Game-Server-Fleet).
 You need:
 
 - an Ubuntu 24.04 LTS VPS with at least 2 vCPU, 4 GB RAM, and 40 GB SSD;
-- a hostname for gg-scale, for example `api.example.com`;
+- a hostname for GG Scale, for example `api.example.com`;
 - an account with a transactional SMTP provider (do not run your own mail
   server); and
-- the current gg-scale release tag, for example
+- the current GG Scale release tag, for example
   `ghcr.io/automoto/gg-scale:v0.9.72`. Do not use `latest`.
 
 ## 1. Prepare the host
@@ -51,7 +51,7 @@ Open only these inbound ports:
 | TCP 80 | Anywhere | ACME challenge and HTTPS redirect |
 | TCP 443 | Anywhere | API, control panel, WebSockets |
 
-Do not open 5432 (PostgreSQL), 8080 (gg-scale plain HTTP), or 2019 (Caddy
+Do not open 5432 (PostgreSQL), 8080 (GG Scale plain HTTP), or 2019 (Caddy
 admin). The server also needs outbound access to your SMTP port (587 or 465).
 
 ## 2. Create the directory and secrets
@@ -89,7 +89,7 @@ The passwords are hex, so you do not need to encode them in the URL.
 database needs TLS with certificate verification.
 
 `TWO_FACTOR_ENC_KEY` and `CREDENTIAL_ENC_KEY` are optional. If you do not set
-them, gg-scale makes them and keeps them in the database. If you set them here,
+them, GG Scale makes them and keeps them in the database. If you set them here,
 they stay out of the database backups.
 
 ## 3. Write `.env`
@@ -128,10 +128,11 @@ administrators.
 
 ## 4. Add the database role script
 
-The baseline migration creates the `ggscale_app` role and gives it the
-permissions. This script adds a `ggscale_runtime` login. That login can only
-`SET ROLE ggscale_app`. gg-scale refuses to start in production if the runtime
-login can own tables.
+This script makes two roles. `ggscale_app` has no login. The baseline
+migration gives it the permissions. `ggscale_runtime` is the login that the
+server uses. That login can only `SET ROLE ggscale_app`. GG Scale refuses to
+start in production if the runtime login can own tables. The script skips a
+role that exists, so you can run it again.
 
 Create `/opt/ggscale/postgres-init/10-create-runtime-role.sh`:
 
@@ -141,9 +142,17 @@ set -eu
 psql --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
   --set ON_ERROR_STOP=1 \
   --set app_password="$(cat /run/secrets/db_app_password)" <<'SQL'
-CREATE ROLE ggscale_app NOLOGIN;
-CREATE ROLE ggscale_runtime LOGIN PASSWORD :'app_password'
-  NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ggscale_app') THEN
+    CREATE ROLE ggscale_app NOLOGIN;
+  END IF;
+END
+$$;
+SELECT format('CREATE ROLE ggscale_runtime LOGIN PASSWORD %L
+  NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT', :'app_password')
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'ggscale_runtime')
+\gexec
 GRANT ggscale_app TO ggscale_runtime;
 SQL
 ```
@@ -153,8 +162,18 @@ chmod 0755 /opt/ggscale/postgres-init/10-create-runtime-role.sh
 ```
 
 The [PostgreSQL image](https://hub.docker.com/_/postgres) runs this script only
-when the data volume is empty. If the volume already has data, make the roles
-manually. Do not delete the volume.
+when the data volume is empty. If the volume already has data, do not delete
+the volume. After step 5, run the script yourself:
+
+```bash
+cd /opt/ggscale
+sudo docker compose up -d postgres
+sudo docker compose exec postgres sh /docker-entrypoint-initdb.d/10-create-runtime-role.sh
+```
+
+If `ggscale_runtime` already exists with a different password, use
+[`ALTER ROLE`](https://www.postgresql.org/docs/17/sql-alterrole.html) to set
+it to the value in `secrets/db_app_password`.
 
 ## 5. Write `compose.yml`
 
@@ -224,7 +243,7 @@ services:
     volumes:
       - ./state:/run/ggscale
     networks: [frontend, backend]
-    # Above DRAIN_TIMEOUT (30s) plus the shutdown that follows; see Process-Lifecycle.
+    # See Process-Lifecycle, "Container stop timeout".
     stop_grace_period: 120s
     logging: *logging
 
@@ -270,14 +289,12 @@ All other settings use their defaults. For the full list, see
 [Configuration Reference](Configuration-Reference). Pin the PostgreSQL and
 Caddy images to a patch tag or digest when you go live.
 
-gg-scale trusts the client IP header only from peers in `PROXY_SUBNET`. Only
-Caddy and gg-scale are on that network, so public clients cannot spoof their
+GG Scale trusts the client IP header only from peers in `PROXY_SUBNET`. Only
+Caddy and GG Scale are on that network, so public clients cannot spoof their
 IP.
 
-Keep `stop_grace_period: 120s`. On `SIGTERM`, gg-scale waits up to
-`DRAIN_TIMEOUT` (default `30s`) for open work, then runs its shutdown steps.
-Docker's 10 s default stops the process before it finishes. See
-[Process Lifecycle](Process-Lifecycle#container-stop-timeout).
+Keep `stop_grace_period: 120s` so that the shutdown can finish. See
+[Container stop timeout](Process-Lifecycle#container-stop-timeout).
 
 ## 6. Write the `Caddyfile`
 
@@ -298,16 +315,17 @@ Create `/opt/ggscale/Caddyfile`:
 }
 ```
 
-The `@ops` rule keeps the readiness, lifecycle, and internal routes off the
-internet. gg-scale serves them on the same port as the API. `/metrics` stays
-public because it needs a bearer token.
+GG Scale serves the readiness, lifecycle, and internal routes on the same
+port as the API. The `@ops` rule keeps them off the internet. `/metrics` stays
+public because it needs a bearer token. For the full rule, see
+[Public edge](Process-Lifecycle#public-edge).
 
 Caddy gets and renews the certificate. It also handles WebSockets and sends
 `X-Forwarded-For`. See
 [Caddy Automatic HTTPS](https://caddyserver.com/docs/automatic-https). Keep the
 `caddy_data` volume. If you test the setup many times, use the
 [Let's Encrypt staging CA](https://letsencrypt.org/docs/staging-environment/)
-so that you do not hit the
+so that you do not go over the
 [rate limits](https://letsencrypt.org/docs/rate-limits/).
 
 ## 7. Start the stack
@@ -319,7 +337,7 @@ sudo docker compose up -d
 sudo docker compose logs --tail=200 ggscale
 ```
 
-At startup, gg-scale applies the database migrations. In production mode, it
+At startup, GG Scale applies the database migrations. In production mode, it
 refuses to start if one of these is wrong:
 
 - `APP_REGION` is empty or `local`;
@@ -327,19 +345,20 @@ refuses to start if one of these is wrong:
 - the runtime login can own tables;
 - `CORS_ALLOWED_ORIGINS` is empty or contains `*`;
 - `CONTROL_PANEL_BASE_URL` is not HTTPS, or secure cookies are off;
+- `CONTROL_PANEL_BOOTSTRAP_TOKEN_FILE` is unset;
 - the JWT or email-verification signing key is missing; or
 - `/metrics` has no auth token.
 
 The log names the setting. Fix that setting. Do not change `ENV` to `dev` to
-get past the check.
+avoid the check.
 
 Then do these checks from a different network:
 
 ```bash
 curl -fsS https://api.example.com/v1/healthz                        # 200, "status":"ok"
 curl -sS -o /dev/null -w '%{http_code}\n' https://api.example.com/metrics   # 401
-curl -sSI -H 'Origin: https://play.example.com' https://api.example.com/v1/healthz \
-  | grep -i access-control-allow-origin                             # your origin
+curl -sS -D - -o /dev/null -H 'Origin: https://play.example.com' \
+  https://api.example.com/v1/healthz | grep -i access-control-allow-origin  # your origin
 curl -sS -o /dev/null -w '%{http_code}\n' https://api.example.com/lifecycle # 404
 ```
 
@@ -347,7 +366,7 @@ Also make sure that ports 5432, 8080, and 2019 are closed from the outside.
 
 ## 8. Create the first administrator
 
-Read the bootstrap token. gg-scale writes a new token at each restart until the
+Read the bootstrap token. GG Scale writes a new token at each restart until the
 first administrator exists.
 
 ```bash
@@ -359,7 +378,7 @@ create the administrator. Use a real mailbox. The verification email is your
 first SMTP test. If the email does not arrive, fix SMTP. Then sign in and send
 the code again. Do not bootstrap a second administrator.
 
-After you sign in, delete the token file. gg-scale does not make it again.
+After you sign in, delete the token file. GG Scale does not make it again.
 
 ```bash
 sudo rm /opt/ggscale/state/bootstrap.token
@@ -435,7 +454,7 @@ Do not run `docker compose down -v`. It deletes the database volume.
 ## 12. Add the TURN relay (optional)
 
 A TURN relay forwards traffic between players when a direct P2P connection
-fails. On one host, run the relay inside the gg-scale container. This embedded
+fails. On one host, run the relay inside the GG Scale container. This embedded
 relay needs no registration. It uses UDP only.
 
 1. Make the shared secret:
@@ -485,13 +504,13 @@ relay needs no registration. It uses UDP only.
 6. In the control panel, as the platform administrator, open the Account
    Tenant's settings. Grant the "P2P relay (TURN)" feature. Then give the Game
    Project's API key the `p2p_relay` scope. Without both, the relay credentials
-   request fails for that project.
+   request returns `403` for that Game Project.
 
 To check, call `POST /v1/relay/credentials` as in
 [P2P Connectivity and TURN Relay](P2P-Connectivity-and-TURN-Relay). The `urls`
 field must contain `turn:<RELAY_PUBLIC_IP>:3478?transport=udp`.
 
-The embedded relay cannot be drained, and it has no TCP or TLS listener. If
+You cannot drain the embedded relay, and it has no TCP or TLS listener. If
 players are behind firewalls that block UDP, or if you need more than one
 relay, run dedicated relay nodes. See [Relay Operations](Relay-Operations).
 
@@ -499,11 +518,35 @@ relay, run dedicated relay nodes. See [Relay Operations](Relay-Operations).
 
 | Symptom | Cause and fix |
 |---|---|
-| Database role assertion at startup | `DATABASE_URL` uses the owner login, or the role script did not run because the volume already had data. Make sure the runtime URL uses `ggscale_runtime`. |
-| Dirty migration | Stop traffic and keep the logs. Find the last migration that completed. Only then use `ggscale-server migrate force <version>`. Use it to repair the state, not to try the migration again. |
+| Database role assertion at startup | `DATABASE_URL` uses the owner login, or the role script did not run because the volume already had data. Make sure the runtime URL uses `ggscale_runtime`. To add the roles to a volume that has data, see step 4. |
+| Dirty migration | A migration failed and left the schema version marked dirty. See [Dirty migration](#dirty-migration). |
 | All players have one IP | A CDN or load balancer is in front of Caddy. Set its ranges as [Caddy trusted proxies](https://caddyserver.com/docs/caddyfile/options#trusted-proxies). |
 | Browser calls fail, native clients work | The `Origin` header is not exactly in `CORS_ALLOWED_ORIGINS`. Scheme, host, and port must all match. |
 | SMTP auth or TLS error | Use `starttls` for port 587 and `implicit` for port 465. Check that the provider verified the sender. |
-| Caddy returns 502 | gg-scale is not running. Read `docker compose logs ggscale`. |
+| Caddy returns 502 | GG Scale is not running. Read `docker compose logs ggscale`. |
+
+### Dirty migration
+
+Keep the logs. Stop the server, then read the migration version:
+
+```bash
+cd /opt/ggscale
+sudo docker compose stop ggscale
+sudo docker compose run --rm ggscale migrate version   # prints version=N dirty=true
+```
+
+Find the last migration that completed. It is usually the version before the
+dirty one. Check the logs to make sure. Then set that version and start the
+server:
+
+```bash
+sudo docker compose run --rm ggscale migrate force <version>
+sudo docker compose up -d ggscale
+```
+
+`migrate force` only sets the version record and clears the dirty flag. It
+does not run or undo SQL. At the next start, the server runs the failed
+migration again. If it fails again, restore the backup that you made before
+the upgrade (step 11).
 
 For security decisions, see [Security](Security).

@@ -1,69 +1,46 @@
 # Feature Guides
 
-ggscale bundles the backend services a multiplayer game needs, so you do not assemble them yourself. All data lives in Postgres and is isolated by Account Tenant and Game Project, so one game's records are never visible to another.
+GG Scale gives you the backend services that a multiplayer game needs. All data is in Postgres. Each Account Tenant and each Game Project has its own data. One game cannot see the records of a different game.
 
-This page is the map. Each feature below links to its own guide, and every guide covers one thing: what it does, the auth and config it needs, one example of the common case, and the errors you will hit. The guides stay small on purpose. For exact request and response fields, every parameter, and every status code, read the [API reference](https://automoto.github.io/ggscale-api-docs/).
+Each guide covers one feature. It tells what the feature does, the keys and settings it needs, one example, and the common errors. For all fields and status codes, see the [API reference](https://automoto.github.io/ggscale-api-docs/). The reference uses the same feature groups as this page.
 
-## Player and session management
+[Core Concepts](Core-Concepts#api-key) explains the request headers. [Using the API](api_routes#error-shape) explains the error format.
 
-Who a player is, and who they play with.
+## Players and sign-in
 
-- [Authentication and Players](Authentication-and-Players) covers anonymous, email/password, Steam, and custom-token sign-in, plus verification, password recovery, and player lifecycle. A global player account links one person's identity across your games.
-  - [Account Linking](Account-Linking) is the recommended flow: start anonymous, then attach email or Steam later without losing saves, scores, or friends.
-  - [Player Disable and Data Deletion](Player-Data-Deletion) explains reversible deactivation, per-project deletion requests, cancellation, and the permanent purge after a grace period.
-  - [Steam Sign-In](Steam-Sign-In) exchanges a Steamworks ticket for a session, with no developer backend.
-  - [Custom Token Sign-In](Custom-Token-Sign-In) exchanges a JWT your backend signed, verified by public key, to bridge an existing account system.
-- [Player Profiles](Player-Profiles) hold the per-Game Project identity fields and expose public single-player and batch lookups. The display name lives on the global account and shows in friends lists and leaderboards.
-- [Friends and Presence](Friends-and-Presence) handle shareable friend codes, friend requests, blocks, online state, and short status updates pushed over WebSocket.
-- [Game Sessions and Invites](Game-Sessions-and-Invites) let players open a pre-game room with a 6-character join code and send short-lived invites.
-- Remote addresses store a player's opaque connect handles, such as a Steam ID. A player reads and replaces their own at `/v1/account/remote-addrs` and reads an accepted friend's at `/v1/friends/{player_id}/remote-addrs`. This one has no separate guide; see the [API reference](https://automoto.github.io/ggscale-api-docs/).
+- [Authentication and Players](Authentication-and-Players) covers anonymous, email and password, Steam, and custom-token sign-in. It also covers email verification, password recovery, and the player lifecycle.
+  - [Account Linking](Account-Linking) is the recommended flow. Start anonymous, then add an email or Steam later. The player keeps saves, scores, and friends.
+  - [Player Disable and Data Deletion](Player-Data-Deletion) covers disable, deletion requests, cancellation, and the permanent purge after a grace period.
+  - [Steam Sign-In](Steam-Sign-In) exchanges a Steamworks ticket for a session. You do not need your own backend.
+  - [Custom Token Sign-In](Custom-Token-Sign-In) exchanges a JWT that your backend signs. Use it to connect an account system that you already have.
+- [Player Accounts](Player-Accounts) covers the account website for global player accounts. A global account links one person across your games.
+- [Player Profiles](Player-Profiles) covers the profile fields of a player in a Game Project, and public lookups for one or more players. The display name is on the global account. Friends lists and leaderboards show it.
+- [Friends and Presence](Friends-and-Presence) covers friend codes, friend requests, blocks, and a presence string that the WebSocket pushes to friends.
+- [Game Sessions and Invites](Game-Sessions-and-Invites) covers pre-game rooms with a 6-character join code, and short-lived invites.
+- Remote addresses hold up to 4 connect addresses of a player. The types are `ip`, `dns`, and `iroh`. A player reads and replaces their own at `/v1/account/remote-addrs`. A player reads the addresses of an accepted friend at `/v1/friends/{player_id}/remote-addrs`. See [Friends and Presence](Friends-and-Presence#remote-addresses).
 
 ## Data storage
 
-Saving player state, and ranking players against each other.
-
-- [Cloud Saves](Cloud-Saves) give each player a JSON store for saves and settings, with `If-Match` optimistic concurrency so a stale write fails instead of overwriting newer data.
-- [Leaderboards](Leaderboards) are ranked scoreboards, server-authoritative by default with opt-in client submission. They carry `best`/`set`/`incr` operators and scheduled resets into readable periods. A read returns the `top`, around-me, or friends view of the current period.
+- [Cloud Saves](Cloud-Saves) gives each player a JSON store for saves and settings. `If-Match` stops a write that would replace newer data.
+- [Leaderboards](Leaderboards) are ranked score tables. They are server-authoritative by default. A board can allow client submission. A board uses the `best`, `set`, or `incr` operator, and can reset on a schedule into periods. You can read the top scores, the scores around the player, or the scores of friends.
 
 ## Live configuration
 
-Values you change without shipping a client build.
+- [Remote Config](Remote-Config) is one JSON object for each Game Project. Use it for kill switches, balance values, and the minimum client version. A client gets it with `GET /v1/config` before sign-in, and uses an ETag to check for changes.
 
-- [Remote Config](Remote-Config) is a per-Game Project JSON object for kill switches, balance parameters, and the minimum supported client version. It is fetched before login with `GET /v1/config` and revalidated with an ETag.
+## Multiplayer
 
-## Multiplayer connectivity
-
-Getting players into the same match and keeping them connected.
-
-- [Matchmaking](Matchmaking) pairs players by mode, region, roster size, and mutual property queries. A ticket returns a roster (`match_only`), a joinable game session (`game_session`), or a dedicated server (`fleet_allocation`, beta), with WebSocket delivery and polling recovery.
-- [Realtime WebSocket Events](Realtime-WebSocket-Events) push presence, invites, and match results over one hub. A missed event is recoverable by polling.
-- [P2P Connectivity and TURN Relay](P2P-Connectivity-and-TURN-Relay) cover the direct peer handshake, with an optional TURN relay for players that NAT keeps apart.
-- [Session Browser](Session-Browser) lists open, public game-session lobbies so a player can pick one and join. It is the P2P server-browser flow, alongside matchmaking and join codes.
-- [Server Browser](Server-Browser) suits persistent dedicated servers. A server heartbeats into a registry, and players list it and join directly.
+- [Matchmaking](Matchmaking) groups players by mode, region, roster size, and property queries. A match result is a roster (`match_only`), a game session (`game_session`), or a dedicated server (`fleet_allocation`, beta). The result comes over the WebSocket, and you can also poll for it.
+- [Parties](Parties) let a group of players queue for matchmaking as one unit.
+- [Realtime WebSocket Events](Realtime-WebSocket-Events) push presence, invites, party changes, and match results. If a client misses an event, it can poll for the same data.
+- [P2P Connectivity and TURN Relay](P2P-Connectivity-and-TURN-Relay) covers the direct connection between peers. A TURN relay can connect peers that NAT keeps apart.
+- [Session Browser](Session-Browser) lists open, public game sessions. A player selects one and joins it.
+- [Server Browser](Server-Browser) (beta) lists dedicated servers. Each server sends heartbeats to a registry. Players get the list and connect to a server directly. It is part of the fleet feature.
 
 ## Game server fleet (beta)
 
-- [Game Server Fleet](Game-Server-Fleet) allocates dedicated servers on demand against infrastructure you already run. The backend is a config switch: Agones for Kubernetes or a gRPC plugin for custom infrastructure. It is gated by the `fleet` key scope and the `dedicated_servers` entitlement. This feature is beta.
+- [Game Server Fleet](Game-Server-Fleet) starts dedicated servers when a match needs one. It uses infrastructure that you already run. A setting selects the backend: Agones for Kubernetes, or a gRPC plugin for other infrastructure. It needs the `fleet` key scope and the `dedicated_servers` grant.
 
 ## Server-authoritative writes
 
-Writes a trusted server makes on a player's behalf, so a modified client cannot forge them.
-
-- [Server-Tier API](Server-Tier-API) is the set of `/v1/server/…` routes. A dedicated server or backend calls them with a secret key alone, naming the player by `player_id`, to submit scores and write cloud saves. Publishable keys are rejected.
-
-## Common headers
-
-Two headers cover almost every call. See [Core Concepts](Core-Concepts) for how they fit.
-
-- `Authorization: Bearer <api_key>` on every request.
-- `X-Session-Token: <access_token>` on calls that act for a signed-in player.
-
-## Errors
-
-Every error returns `application/problem+json` (RFC 7807) with a `status`, a `title`, and a `detail` string. The feature pages call out the ones you meet most. The complete list is in the API reference.
-
-## API reference
-
-The full [API reference](https://automoto.github.io/ggscale-api-docs/) documents every `/v1` endpoint: its path, parameters, request and response bodies, and status codes. It is grouped into the same feature sections as this page.
-
-The reference is generated from `openapi.yaml` at the repository root, which is the source of truth. Run `make openapi` to regenerate it.
+- [Server-Tier API](Server-Tier-API) is the group of `/v1/server/...` routes. A dedicated server or backend calls them with a secret key. It names the player by `player_id`. It can submit scores and write cloud saves. A modified client cannot fake these writes. The routes refuse publishable keys.

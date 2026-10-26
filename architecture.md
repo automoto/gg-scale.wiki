@@ -1,16 +1,27 @@
 # Architecture
 
-ggscale is a single Go binary and one Postgres database. There is no message broker, no cache tier, and no sidecars to deploy alongside it. A deployment fits on one VPS. The same binary also scales out to multiple hosts and regions without a code change.
+GG Scale is one Go binary and one Postgres database. You do not deploy a message broker, a cache, or sidecars with it. A deployment can run on one VPS. The same binary can run on more hosts and in more regions with no code change.
 
-The service is run with these features and command line options:
+This page uses the API names: "tenant" means Account Tenant, and "project" means Game Project.
 
-- `server` (default). Serves the HTTP and WebSocket API, the matchmaker, the control panel, the player website, and any optional subsystems you turn on.
-- `migrate`. Inspects or repairs migration state (`version`, `force <n>`) without booting the server.
-- `relay`. Runs a standalone TURN node. It has no database and no application API, just the TURN listener and an optional health and metrics endpoint.
+The `ggscale-server` binary has three modes:
 
-Startup is one flat function in `cmd/ggscale-server/main.go`: load config, apply migrations, open the database pools, build every subsystem in dependency order, then hand them to one router. There is no dependency-injection framework. The whole object graph reads top to bottom in a single file.
+- With no command, it runs the server. The server serves the HTTP and WebSocket API, the matchmaker, the control panel, the player website, and the optional subsystems that you turn on.
+- `migrate` shows or repairs the migration state (`version`, `force <n>`). It does not start the server.
+- `relay` runs a standalone TURN node. It has no database and no application API. It has the TURN listener and an optional HTTP port for health, metrics, and lifecycle. See [Relay Operations](Relay-Operations).
 
-Optional subsystems (fleet manager, relay issuer, server browser, entitlement API, billing handoff, control panel, read replica) are built only when their config flag or URL is set. When one is off, its value stays nil and its routes never mount, which keeps the running surface equal to the configuration. The matchmaker is the exception. Its queue and worker always run, because a match-only ticket needs no fleet. Access to matchmaking is gated per API key by a scope instead of a startup switch.
+Startup is one flat function in `cmd/ggscale-server/main.go`. It loads the config, applies migrations, and opens the database pools. Then it builds each subsystem in dependency order and gives them all to one router. There is no dependency-injection framework.
+
+The server builds an optional subsystem only when its setting is on. When a subsystem is off, its routes do not mount. The optional subsystems are:
+
+- The fleet manager and the server browser.
+- The relay credential issuer and the embedded relay.
+- The MCP endpoint (`POST /mcp`).
+- The entitlement API and the billing handoff.
+- The control panel and the player website.
+- The read replica.
+
+The matchmaker is different. Its queue and worker always run, because a `match_only` ticket needs no fleet. The `matchmaker` key scope controls access to matchmaking.
 
 ## Subsystem map
 
@@ -54,11 +65,11 @@ graph TD
 
 | Category | Code entities | What it does |
 | --- | --- | --- |
-| Identity | `internal/playerauth`, `twofactor.Cipher` | Anonymous, email/password, and Steam sign-in, with 2FA and refresh token rotation |
+| Identity | `internal/playerauth`, `twofactor.Cipher` | Anonymous, email and password, Steam, and custom-token sign-in, with 2FA and refresh token rotation |
 | Matchmaking | `matchmaker.Queue`, `sqlcgen.ClaimMatchmakerBucket` | Ticket-based matchmaking on a claim-commit pattern backed by Postgres `LISTEN/NOTIFY` |
 | Sessions | `gamesession.Service` | Lifecycle for peer-to-peer or server-hosted game sessions, with heartbeats |
 | Fleet | `fleet.Manager`, `fleet.Backend` | Dedicated server orchestration through Agones (Kubernetes) or a custom gRPC plugin |
-| Storage | `storagelimit.LimitStore` | Tenant-scoped key-value cloud saves with ETag optimistic concurrency and quota enforcement |
+| Storage | `storagelimit.LimitStore` | Per-player key-value cloud saves with ETag optimistic concurrency and size limits |
 | Relay | `relay.Issuer`, `relay.Server` | TURN-REST credential issuance and a standalone P2P relay built on `pion/turn` |
 
 ## Request flow
@@ -79,86 +90,128 @@ sequenceDiagram
     Router->>Client: JSON Response / HTML (Templ/HTMX)
 ```
 
-Each `/v1` route sits under only the checks it needs:
+Each `/v1` route has only the checks that it needs:
 
 ```
 API key (Bearer)     → which tenant / project is calling
   key type           → publishable (client) vs secret (server)
-  key scope          → matchmaker, fleet, p2p_relay, ...
+  key scope          → matchmaker, fleet, p2p_relay
   RBAC permission    → e.g. submit a score, verify a session
   player session     → which player, via X-Session-Token (JWT)
 ```
 
-The API is a set of typed operations built with [Huma](https://huma.rocks) on a chi router. `openapi.yaml` is generated in process from those operations, so it cannot drift from the handlers. The Go and C# SDKs are generated from that spec. Errors use `application/problem+json`.
+The API is a set of typed operations built with [Huma](https://huma.rocks) on a chi router. The server generates `openapi.yaml` from those operations, so the spec always matches the handlers. The Go and C# SDKs are written by hand. Their tests check them against the spec. [Using the API](api_routes#error-shape) gives the error format.
 
-Two rules exist for cost reasons rather than design symmetry. Password sign-in keeps a fixed per-IP limit, because bcrypt burns real CPU on every attempt. Score submission requires a secret key, which stops a publishable key shipped inside a game binary from writing to a leaderboard.
+Password sign-in has a fixed limit for each IP address, because each bcrypt check uses much CPU. By default, score submission needs a secret key. This stops a publishable key in a game build from writing scores. A leaderboard can allow client submission. Then a publishable key with a player session can submit to that board.
 
 ## Postgres as the source of truth
 
-All shared correctness lives in Postgres. Caches and rate limiters stay process-local. A per-node cache with a short TTL converges fast enough for rate limits and feature-grant lookups, and skipping the shared cache removes a dependency and a failure mode with it.
+All shared state that must be correct is in Postgres. Caches and rate limiters stay in the memory of each process. A local cache with a short TTL is accurate enough for rate limits and feature-grant lookups. Without a shared cache, there is one less dependency that can fail.
 
-One limiter does need cross-instance agreement: the per-tenant cap on concurrent realtime sockets. That one is a Postgres-backed lease keyed by deployment region. Sockets are admitted from process memory. The database is touched only to lease or renew a block of the tenant's capacity.
+One limiter needs all hosts to agree: the per-tenant limit on realtime sockets. It uses a lease in Postgres for each deployment region. Each host admits sockets from its own memory. It uses the database only to lease or renew a block of the tenant's capacity.
 
 ## Tenant isolation
 
-Isolation has two independent layers. A bug in either one still blocks cross-tenant access.
+Isolation has two independent layers. If one layer has a bug, the other layer still blocks access across tenants.
 
-1. Application middleware. Each `/v1` request carries a bearer API key. The tenant middleware hashes it, resolves it to a tenant (and optionally a project), and puts those ids in the request context. Handlers read the tenant from context. They never trust a tenant id sent by the caller.
-2. Postgres row-level security. Before a handler's queries run, the pool opens a transaction and sets `app.tenant_id` as a transaction-local variable. RLS policies filter every row against that setting. A query that forgets `WHERE tenant_id = ...` still returns only the caller's rows.
+1. Application middleware. Each `/v1` request has a bearer API key. The tenant middleware hashes the key and finds its tenant, and its project if the key has one. It puts these ids in the request context. Handlers read the tenant from the context. They never use a tenant id from the caller.
+2. Postgres row-level security (RLS). Before a handler runs its queries, the pool opens a transaction. It sets `app.tenant_id` as a transaction-local variable. RLS policies filter each row against that value. If a query has no `WHERE tenant_id = ...`, it still returns only the caller's rows.
 
-RLS only holds because of the database roles, since a table owner is exempt from it:
+RLS does not apply to a table owner. The database roles make sure that RLS applies:
 
-- An elevated migration role runs schema changes and defines policies. It is used once at startup and never on the request path. In production it comes from a separate `DB_MIGRATE_URL`.
-- A least-privilege login owns nothing. Every pooled connection runs `SET ROLE ggscale_app` on connect, and a boot-time check confirms the effective role is non-owning.
+- An elevated migration role changes the schema and defines the policies. The server uses it one time at startup, and never for requests. In production, it comes from a separate `DB_MIGRATE_URL`.
+- A least-privilege login owns no tables. Each pooled connection runs `SET ROLE ggscale_app` when it connects. A check at startup makes sure that this role owns no tenant tables.
 
-Fail-closed RLS means privileged and pre-tenant work needs explicit carve-outs. Bootstrap policies let the middleware read an API key before any tenant is known, worker policies let the matchmaker act across tenants, and a control-panel policy lets an operator read the tenants they hold a membership in.
+RLS blocks all access by default, so some work needs explicit policies:
+
+- Bootstrap policies let the middleware read an API key before it knows the tenant.
+- Worker policies let the matchmaker work across tenants.
+- A control-panel policy lets an operator read the tenants where they have a membership.
 
 ## Identity and authorization
 
-There are three kinds of identity: a player scoped to one project, a global player account that links a person's identities across your games, and a control-panel user, meaning a human operator with a role on a tenant. See [Authentication and Players](Authentication-and-Players).
+There are three kinds of identity:
 
-Player sessions are short-lived JWTs signed with an HMAC key. Every request re-checks the token against a stored session epoch. A revoked session therefore stops working on its next request, even before the JWT expires. Bans and tenant disables take hold the same way.
+- A player in one project.
+- A global player account. It links one person across your games. It belongs to no tenant.
+- A control-panel user. This is a person with a role in a tenant.
 
-Authorization above tenant isolation uses Casbin. Policy is stored in Postgres and reloaded on a short interval. Instances pick up a change within that interval, which means there is no push channel to operate.
+See [Authentication and Players](Authentication-and-Players) and [Player Accounts](Player-Accounts).
 
-Paid features require three conditions at once: an operator kill switch in the environment, an entitlement grant on the tenant, and a scope on the API key. One leaked key cannot draw paid infrastructure on its own.
+A player session is a short-lived JWT, signed with an HMAC key. On each request, the server compares the token with a stored session epoch. A revoked session stops at its next request, before the JWT expires. Bans and tenant disables work the same way.
+
+Authorization on top of tenant isolation uses Casbin. The policy is in Postgres. Each host loads it again every 10 seconds, so there is no push channel to operate.
+
+A paid feature needs three conditions: the server switch in the environment, a grant on the tenant, and a scope on the API key. A leaked key alone cannot use paid infrastructure.
 
 ## Matchmaking and P2P
 
-The matchmaker treats Postgres as its queue. Players post tickets. A background worker claims a batch of the oldest tickets with a lease and a claim id while the rows stay `queued`, forms groups in memory, resolves each group's mode, then flips the whole group to `matched` in one transaction. That commit is all-or-none. A player who cancels mid-claim never lands in a delivered roster, and the survivors go back to the queue.
+The matchmaker uses Postgres as its queue. Players create tickets. A background worker does these steps:
 
-Crash recovery comes free with that design. Rows stay queued until commit, so a worker that dies strands nothing. Its lease expires and a sweeper reclaims the tickets. The worker wakes on a post-commit `NOTIFY` and on a fallback ticker, so a lost notification costs latency and nothing else.
+1. It claims a batch of the oldest tickets with a lease and a claim id. The rows stay `queued`.
+2. It makes groups in memory and finds the mode of each group.
+3. It changes the whole group to `matched` in one transaction.
 
-Two of the three result modes hand back a peer-to-peer roster with a designated host, the group's longest-waiting player. Peers connect directly and ggscale stays out of the game's data path. When the direct connection fails, an optional TURN relay handles NAT traversal. The application tier mints credentials as standard time-limited TURN-REST tokens. The `relay` VMs only verify credentials and forward media. They hold no database and no signing secret, which is what keeps them stateless and cheap to run in each region. A key id inside each credential lets the shared secret rotate without downtime.
+The commit is all-or-none. If a player cancels during a claim, that player is not in a delivered roster. The other players go back to the queue.
 
-The `fleet_allocation` mode and the game-server fleet behind it are beta. See [Matchmaking](Matchmaking), [P2P Connectivity and TURN Relay](P2P-Connectivity-and-TURN-Relay), and [Game Server Fleet](Game-Server-Fleet).
+The rows stay `queued` until the commit. If a worker stops, no tickets are lost. Its lease expires, and a sweeper takes the tickets back. The worker wakes on a `NOTIFY` after each commit, and on a fallback timer. If a notification is lost, the only effect is a short delay.
+
+Two of the three result modes return a peer-to-peer roster. The roster names a host, which is the player who waited longest. Peers connect directly. Game traffic does not go through GG Scale. When the direct connection fails, an optional TURN relay forwards the traffic.
+
+The API server issues relay credentials as time-limited TURN-REST tokens. A relay node checks each credential and forwards the traffic. A relay node has no database. It uses `RELAY_SHARED_SECRET` to check credentials. Each credential has a key id, so you can change the shared secret with no downtime.
+
+The API server keeps a registry of relay nodes in Postgres. A platform admin registers and retires nodes. A periodic job probes each node. Credentials list only the nodes that pass the probe, and nodes in the client's region come first. An API server can also run an embedded relay. Credentials then also list that relay. See [Relay Operations](Relay-Operations).
+
+The `fleet_allocation` mode and the game-server fleet are beta. See [Matchmaking](Matchmaking), [P2P Connectivity and TURN Relay](P2P-Connectivity-and-TURN-Relay), and [Game Server Fleet](Game-Server-Fleet).
 
 ## Realtime delivery
 
-Realtime is a single in-process hub that maps a connected player to a socket writer. There is no cross-node fan-out, because a single-binary deployment does not need one. Every producer (match result, presence change, game invite) writes a durable record first and then tries the socket. A missing socket is normal. Clients recover a missed message by polling the durable state, which puts the delivery guarantee on the persisted record and leaves the socket as best-effort. Live sockets re-check the session epoch and account state on each heartbeat, and that is how a ban reaches a socket that outlived its handshake.
+Each host runs an in-process hub. The hub maps each connected player to a socket writer. When a player's socket is on a different host, the hub sends the message through Postgres `NOTIFY`, and that host delivers it. Each producer (match result, presence change, game invite) writes a durable record first. Then it tries the socket. A missing socket is normal. A client gets a missed message when it polls the durable state. The durable record is the delivery guarantee, and the socket is best-effort. Each live socket checks the session epoch and account state again on each heartbeat. This is how a ban reaches a socket that opened before the ban.
 
 ## Background jobs and shutdown
 
-Periodic maintenance runs on [River](https://riverqueue.com), a Postgres-backed job queue. Garbage collection of expired sessions, invites, trusted devices, and old matchmaker records runs as leader-elected periodic jobs, so each one runs once for the whole fleet. If River cannot start, the server logs the error and still boots. Forgot-password delivery falls back to in-process goroutines.
+Periodic maintenance runs on [River](https://riverqueue.com), a job queue in Postgres. The periodic jobs are leader-elected, so each job runs one time for all hosts. The periodic jobs are:
 
-Shutdown is ordered. The HTTP server drains first, then the matchmaker worker is cancelled with its own deadline. That gives an allocation in flight time to finish committing before the process exits.
+- Garbage collection of expired game sessions and invites, trusted devices, connection grants, matchmaker records, password reset tokens, and realtime tickets.
+- Leaderboard period resets.
+- The player deletion purge.
+- Relay node probes.
+- Storage quota warning emails.
 
-Two load-related details are worth knowing. The request deadline stays below the server's write timeout, so a request stuck on a saturated connection pool fails fast with a 503 and `Retry-After` rather than being force-closed. Staleness-tolerant reads (leaderboards, friends, presence, storage) route to a read pool that runs read-only transactions. With no replica configured, that pool aliases the primary, and every host runs identical code either way.
+If River cannot start, the server logs the error and starts anyway. Forgot-password emails then go out from in-process goroutines, and each API server probes the relay nodes itself.
+
+Shutdown has a fixed order. The HTTP server drains first. Then the matchmaker worker stops with its own deadline, so an allocation in progress can commit. See [Process Lifecycle](Process-Lifecycle).
+
+The request deadline is shorter than the server's write timeout. When a request waits too long for a busy connection pool, it fails with a 503 and `Retry-After`. The server does not force the connection closed.
+
+Reads that can be a little stale (leaderboards, friends, presence, storage) use a read pool with read-only transactions. With no replica, that pool uses the primary. Every host runs the same code in both cases.
 
 ## Control panel and player website
 
-Two surfaces are server-rendered HTML instead of JSON: the control panel for operators and the player website for global accounts. Both use templ templates and Pico CSS with cookie sessions. The control panel uses HTMX. The player website runs no JavaScript at all, and its content-security policy blocks every script. All assets are self-hosted, with no CDN and no inline script or style. Both mount only when enabled, and both share the same database and mailer as the API.
+Two surfaces send server-rendered HTML, not JSON: the control panel for operators, and the player website for global accounts. Both use templ templates, Pico CSS, and cookie sessions. The control panel uses HTMX. The player website runs no JavaScript. Its content security policy blocks all scripts. All assets are self-hosted. There is no CDN and no inline script or style. Each surface mounts only when it is on. Both use the same database and mailer as the API.
 
 ## Self-hosting and the commercial boundary
 
-A default deployment runs with no secrets configured. Keys for player sessions, 2FA, and email verification auto-generate into a `server_secrets` table on first boot, using a race-safe insert and read-back so that several instances starting at once settle on the same key. Supplying your own keys through environment variables is recommended so it keeps it out of database backups. Quotas stay dormant unless a tenant is explicitly marked for enforcement, so a self-hoster is never capped by the tier ladder.
+A default deployment needs no secrets. At first start, the server generates its keys into the `server_secrets` table. These are the player-session JWT key, the email verification key, the 2FA key, and the credential encryption key. The insert is race-safe, so several hosts that start at the same time use the same key. Set your own keys in environment variables if you can. Then the keys are not in database backups.
 
-Hardened mode is stricter. Config validation refuses to boot with an unsafe or contradictory live-deployment posture. It requires an explicit region, a distinct migration URL, non-wildcard CORS, secure cookies, an HTTPS control-panel URL, a metrics token, and real player-JWT and email-verification keys. See [Security](Security) and [How to Self-Host gg-scale on a VPS](How-to-Self-Host-gg-scale-on-a-VPS).
+Quotas apply only to a tenant that has enforcement on. A self-hosted tenant has no tier limits by default. Some safety limits always apply. See [Quotas, Tiers, and Entitlements](Quotas-Tiers-and-Entitlements).
 
-Commercial billing lives in a separate closed repository. The open-source build exposes only a declarative entitlement API. An external billing service states a desired tier and feature set for a tenant, and the apply path reuses the same tier update, grant upsert, audit record, and admin email as a human operator's change request. A signed, short-lived handoff token carries a tenant id out to the billing service for an upgrade link. The relay and the game-server fleet are the two entitlement-gated features, and the fleet ships as beta.
+With `ENV=production` or `ENV=prod`, the server does more config checks at startup. It does not start if one of these is missing:
+
+- An explicit `APP_REGION`.
+- A `DB_MIGRATE_URL` that is different from `DATABASE_URL`.
+- `CORS_ALLOWED_ORIGINS` with no `*`.
+- `CONTROL_PANEL_COOKIE_SECURE=true` and an HTTPS `CONTROL_PANEL_BASE_URL`.
+- `CONTROL_PANEL_BOOTSTRAP_TOKEN_FILE`, when the control panel is on.
+- `JWT_SIGNING_KEY` and `EMAIL_VERIFY_SIGNING_KEY`.
+- `METRICS_AUTH_TOKEN`, unless `METRICS_AUTH_DISABLED=true`.
+
+See [Security](Security) and [How to Self-Host GG Scale on a VPS](How-to-Self-Host-gg-scale-on-a-VPS).
+
+Commercial billing is in a separate closed repository. The open-source build has only a declarative entitlement API. An external billing service sends the tier and features that a tenant must have. The server applies them with the same code as an operator's change request. That code updates the tier, inserts or updates the grants, writes an audit record, and emails the admins. For an upgrade link, a signed, short-lived handoff token carries a tenant id to the billing service. The matchmaker is on by default. The relay and the game-server fleet need a grant. The fleet is beta.
 
 ## Further reading
 
-- [Core Concepts](Core-Concepts): the API nouns, meaning tenant, project, player, and API key.
+- [Core Concepts](Core-Concepts): Account Tenant, Game Project, player, and API key.
 - [Configuration Reference](Configuration-Reference): every environment variable.
 - [Feature Guides](Feature-Guides): per-feature detail.

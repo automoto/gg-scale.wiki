@@ -1,28 +1,28 @@
 # Server-Tier API
 
-The server tier is the set of `/v1/server/…` routes. A dedicated game server, or the developer's own backend, calls them with a **secret API key** alone; there is no player session token. The caller names the player it acts for by `player_id`.
+The server tier is the set of `/v1/server/…` routes. A dedicated game server, or your own backend, calls them with a secret API key only. These routes use no player session token. The caller gives the `player_id` of the player that it acts for.
 
-Publishable keys are rejected with `403` on every `/v1/server/…` route. A publishable key ships inside the game binary, so anything it can do, a modified client can do too. Keep secret keys on machines you control.
+All `/v1/server/…` routes return `403` for a publishable key. A publishable key is in the game binary, so a modified client can do all that the key can do. Keep secret keys on machines that you control.
 
-## Server tier vs. player-session routes
+## Server tier and player-session routes
 
 | Route family | Caller | Trust model |
 | --- | --- | --- |
-| Player-session routes (`/v1/storage/…`, `/v1/leaderboards/…`, …) | The game client, with `X-Session-Token` | The player acts for themselves. The server trusts the session, not the client's claims about other players. |
-| Server tier (`/v1/server/…`) | A game server or backend, with a secret key | The caller is trusted infrastructure. It may act for any player in its Game Project. |
+| Player-session routes (`/v1/storage/…`, `/v1/leaderboards/…`, …) | The game client, with `X-Session-Token`. | The player acts for themselves. The server trusts the session. It does not trust what the client says about other players. |
+| Server tier (`/v1/server/…`) | A game server or backend, with a secret key. | The caller is trusted infrastructure. It can act for any player in its Game Project. |
 
 Use the server tier when the write must be server-authoritative:
 
-- A match ends and the dedicated server reports each player's score. Clients never see a score-submission credential, so they cannot forge results.
-- The server checkpoints match state (inventory, progression) into a player's cloud save, even after that player has disconnected.
-- A backend job reads a player's saves for support or migration tooling.
+- A match ends and the dedicated server reports the score of each player. Clients never get a credential that can submit scores, so they cannot make false results.
+- The server saves match state (inventory, progress) into the cloud save of a player, also after that player disconnects.
+- A backend job reads the saves of a player for support or migration tools.
 
-Use the player-session routes for everything a player does for themselves: their own saves from the client, leaderboard reads, friends, profile.
+Use the player-session routes for all that players do for themselves. Examples are their own saves from the client, leaderboard reads, friends, and the profile.
 
-A typical dedicated-server flow combines both tiers:
+A typical dedicated-server flow uses both tiers:
 
-1. The client connects to the game server and hands over its session token.
-2. The server calls `POST /v1/server/player-sessions/verify` to authenticate the player and learn their `player_id`.
+1. The client connects to the game server and sends it the session token.
+2. The server calls `POST /v1/server/player-sessions/verify` with `{"session_token":"..."}`. The response gives `player_id` and `external_id`.
 3. During and after the match, the server submits scores and writes saves for that `player_id`.
 
 ## Score submission
@@ -34,7 +34,9 @@ curl -s -X POST http://localhost:8080/v1/server/leaderboards/1/scores \
   -d '{"player_id":42,"score":1500,"metadata":{"ghost":"r-42"}}'
 ```
 
-`201 Created` on success. The leaderboard must belong to the key's Game Project. `score` is required, and `metadata` is an optional JSON object up to 2 KiB. Operator semantics, periods, and the attempt cap all apply here too; see [Leaderboards](Leaderboards).
+A success returns `201 Created`. The leaderboard must be in the key's Game Project. `score` is required. `metadata` is an optional JSON object, 2 KiB maximum.
+
+The score operator, the periods, and the attempt cap apply as on the [Leaderboards](Leaderboards) page. The client-submission limits do not apply: the server ignores `score_min`, `score_max`, and the client rate limit for server-tier submissions.
 
 ## Player storage
 
@@ -44,32 +46,27 @@ GET /v1/server/players/{player_id}/storage/objects/{key}
 GET /v1/server/players/{player_id}/storage/objects?key_prefix=save-&limit=50
 ```
 
-These behave exactly like the player-session storage routes for the same objects:
-
-- A write can carry `If-Match: <version>`; a version mismatch returns `412 Precondition Failed`. Use it so a slow server never overwrites a newer save.
-- Values count against the Account Tenant storage quota, and a single value is capped by the configured maximum size (`413` when exceeded).
-- Objects written here are the same objects the player reads from the client, and the other way around.
-
-The server tier has no storage delete. Deletion stays a player-initiated action on the player-session route. See [Cloud Saves](Cloud-Saves) for the object model.
+These routes read, write, and list the same objects that the player uses from the client. The key rules, size limits, `If-Match` behavior, quota, and errors are the same as on [Cloud Saves](Cloud-Saves). Send `If-Match` so that a slow server does not overwrite a newer save. The server tier cannot delete objects. Only the player can delete an object.
 
 ## Player remote addresses
 
-`GET /v1/server/players/{player_id}/remote-addrs` reads the player's opaque platform connection handles, such as a Steam lobby or platform network id. It uses the same secret key and Game Project boundary as the other server-tier routes. Players manage their own list through `/v1/account/remote-addrs`; the server route is read-only.
+`GET /v1/server/players/{player_id}/remote-addrs` reads the addresses that a player shares for direct connections (`ip`, `dns`, or `iroh`). The player must be in the key's Game Project and have a linked account. If not, the server returns `404`. Players set their own list with `PUT /v1/account/remote-addrs`. The server route can only read. See [Friends and Presence](Friends-and-Presence#remote-addresses) for the address format.
 
 ## Common errors
 
 | Status | Meaning | Server action |
 | --- | --- | --- |
-| `401` | Missing or unknown API key. | Fix the key configuration. |
-| `403 forbidden` | The key is publishable, or lacks the permission. | Use the Game Project's secret key. |
-| `403 player disabled` | The player disabled their own account. | Stop acting for this player. |
-| `403 player banned` | The player's account is Account Tenant-banned. | Stop acting for this player. |
-| `403 attempt cap reached for this period` | The board's attempt cap is spent for this player. | Do not retry until the period resets. |
-| `404 player not found` | Unknown, deleted, or other-Game Project `player_id`. | Re-verify the session; check the key's Game Project. |
-| `404 leaderboard not found` | Unknown or other-Game Project leaderboard id. | Check the leaderboard id. |
-| `412` | `If-Match` version mismatch. | Re-read the object, merge, retry. |
-| `422` | Missing `score`, or invalid or oversized `metadata`. | Fix the request body. |
+| `400 api key has no project pin` | The key is not pinned to a Game Project. | Use a key of the Game Project. |
+| `401` | The API key is missing or unknown. | Fix the key configuration. |
+| `403 forbidden` | The key is publishable, or it does not have the permission. | Use the secret key of the Game Project. |
+| `403 player disabled` | The player account is disabled. | Stop the action for this player. |
+| `403 player banned` | The player is banned in the Account Tenant. | Stop the action for this player. |
+| `403 attempt cap reached for this period` | The player used all attempts on this board for this period. | Do not retry until the period resets. |
+| `404 player not found` | The `player_id` is unknown, deleted, or in a different Game Project. | Verify the session again. Check the key's Game Project. |
+| `404 leaderboard not found` | The leaderboard id is unknown or in a different Game Project. | Check the leaderboard id. |
+| `412` | The `If-Match` version is not the stored version. | Read the object again, merge, and retry. |
+| `422` | `score` is missing, or `metadata` is not valid or is too large. | Fix the request body. |
 
-The `player_id` scope is always the key's Game Project. A server can never reach a player from another Game Project or Account Tenant, even with a valid id.
+Each `player_id` is always in the key's Game Project. A server cannot get to a player in a different Game Project or Account Tenant, also with a valid id.
 
 [Full reference](https://automoto.github.io/ggscale-api-docs/): the `/v1/server/*` operations.

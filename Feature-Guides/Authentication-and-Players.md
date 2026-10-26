@@ -1,33 +1,46 @@
 # Authentication and Players
 
-Authentication turns a player into a session your game can act for. A player belongs to one Game Project. The same person can also carry a global account that links their identity across your games.
+Authentication gives your game a session for a player. Each player belongs to one Game Project. A person can also have a global player account. That account connects their players across your games.
 
 ## Auth methods
 
-Every auth call needs the Game Project's API key and lives under `/v1/auth`. Sign-in, signup, verification, refresh, password-reset, and deletion-cancel calls do not need a player session. Linking, password changes, self-service deactivation, and deletion requests act on the current player and also need `X-Session-Token`.
+All auth calls are under `/v1/auth` and need the Game Project's API key. The key must be pinned to a Game Project. If not, the call returns `400 api key has no project pin`. Sign-in, signup, verify, refresh, password reset, and deletion cancel do not need a player session. Linking, password change, disable, and deletion requests act on the current player, so they also need `X-Session-Token`.
 
-- **Anonymous.** `POST /v1/auth/anonymous` with no body. Good for a first launch, before a player commits to a real account. This is the recommended entry point; see [Account Linking](Account-Linking).
-- **Email and password.** `POST /v1/auth/signup` then `POST /v1/auth/login`. Signup returns `202` and sends a verification email; confirm it with `POST /v1/auth/verify`, or request a fresh code with `POST /v1/auth/verify/resend`.
-- **Steam.** `POST /v1/auth/steam` exchanges a Steamworks session ticket for a session, with no developer backend. See [Steam Sign-In](Steam-Sign-In).
-- **Custom token.** `POST /v1/auth/custom-token` exchanges a short-lived JWT your own backend signed for a ggscale session. Verification is public-key based. Use it to bridge an existing account system; see [Custom Token Sign-In](Custom-Token-Sign-In).
+- `POST /v1/auth/anonymous` with no body creates a new player. Its `external_id` starts with `anon_`. Use it on first launch, then [link real credentials](Account-Linking) later. This is the recommended entry point.
+- `POST /v1/auth/signup` and `POST /v1/auth/login` give email and password sign-in. Signup returns `202` and sends a verification code by email. Confirm the code with `POST /v1/auth/verify`. To get a new code, call `POST /v1/auth/verify/resend`.
+- `POST /v1/auth/steam` changes a Steamworks ticket into a session. You do not need your own backend. See [Steam Sign-In](Steam-Sign-In).
+- `POST /v1/auth/custom-token` changes a short-lived JWT from your own backend into a session. Use it to connect your own account system. See [Custom Token Sign-In](Custom-Token-Sign-In).
 
-A successful sign-in returns an `access_token` (the session token), a `refresh_token`, and the `player_id`.
+A successful sign-in returns `access_token`, `refresh_token`, `player_id`, and `expires_at`.
 
 ## Sessions and refresh
 
-The `access_token` is a short-lived JWT. Send it as `X-Session-Token` on player calls. When it expires, call `POST /v1/auth/refresh` with the refresh token to get a fresh pair. `POST /v1/auth/logout` revokes a refresh token.
+The `access_token` is a JWT. It is valid for 15 minutes. Send it as `X-Session-Token` on player calls.
 
-## Password and account lifecycle
+The `refresh_token` is valid for 30 days. Before the access token expires, call `POST /v1/auth/refresh` with the refresh token. The call returns a new access token and a new refresh token. The old refresh token stops working.
 
-- `POST /v1/auth/password` changes the current player's password after checking `current_password`. It revokes every refresh token; the caller's current access token keeps working until it expires.
-- `POST /v1/auth/password-reset` accepts an email and always returns `202`, so it never reveals whether a player exists. When eligible, ggscale emails a code valid for 15 minutes. Complete it with `POST /v1/auth/password-reset/confirm`; success revokes every existing session and refresh token.
-- `POST /v1/auth/disable` deactivates the current player and revokes every session immediately. Credentialed players must supply their password; anonymous and platform-only players can deactivate with the session alone. A Game Project admin can re-enable the player with their data intact.
-- `POST /v1/auth/delete` disables the current player, revokes every session, and schedules their data in this Game Project for permanent deletion after the configured grace period. It does not affect their global account or data in other Game Projects.
-- `POST /v1/auth/delete/cancel` cancels a pending deletion with email and password. It does not use a session token because the delete request already revoked every session.
+Do not send an old refresh token again. If the server gets a refresh token that a refresh already replaced, it treats the token as stolen. It revokes all sessions of that player, and their access tokens stop working immediately. The player must sign in again. This also occurs when a client loses the refresh response and retries with the old token.
 
-See [Player Disable and Data Deletion](Player-Data-Deletion) for client examples, the player-account and control-panel flows, cancellation rules, and the purge lifecycle.
+`POST /v1/auth/logout` revokes one refresh token.
 
-New passwords must be 8–72 characters. Code sending has a one-minute per-recipient cooldown, and repeated wrong codes are throttled with `429`.
+## Passwords
+
+- Passwords must be 8 to 72 bytes.
+- `POST /v1/auth/password` changes the password of the current player. The body must include `current_password`. The call revokes all refresh tokens. The access token of the caller stays valid until it expires.
+- `POST /v1/auth/password-reset` takes an email and always returns `202`. Thus, the response does not show if a player exists. If the player can reset, GG Scale sends a code that is valid for 15 minutes. Send the code to `POST /v1/auth/password-reset/confirm`. When this call succeeds, all sessions and refresh tokens of the player stop working.
+- GG Scale sends a maximum of one code each minute to each address.
+
+## Disable and deletion
+
+A player can disable their player, or request deletion of their data in one Game Project. See [Player Disable and Data Deletion](Player-Data-Deletion).
+
+## Linking identities
+
+An anonymous player can add an email and password or a Steam identity later, and keep all data. See [Account Linking](Account-Linking).
+
+## Global player account
+
+When a player verifies an email, GG Scale links the player to the global player account for that email. Global accounts do not belong to one Account Tenant. The global account holds the display name and the friends list. Saves, scores, and the numeric `player_id` stay in one Game Project. A player must have a linked account to use friends and display names. Players manage their global account on the [Player Accounts](Player-Accounts) website.
 
 ## Example
 
@@ -44,17 +57,19 @@ curl -s http://localhost:8080/v1/profile \
 
 ## Common errors
 
-- `401` on a player call means the session token is missing, expired, or invalid. Refresh it or sign in again.
-- `401` on an auth call means the API key is wrong for this Game Project.
-- `400 invalid email or code` on reset confirmation is intentionally opaque. Ask for a new code rather than revealing whether the email exists.
-- `429` on verification or reset confirmation means too many attempts. Honor `Retry-After` where present and stop retrying automatically.
+The API key check and the player session check send plain-text bodies (`unauthorized` or `forbidden`). The other errors use the shape in [Using the API](api_routes).
 
-## Linking identities to an anonymous player
-
-The recommended onboarding flow starts a player anonymously, then attaches real credentials later without losing any data. `POST /v1/auth/link` attaches email and password, and `POST /v1/auth/link/steam` attaches a Steam identity, both on the current session. See [Account Linking](Account-Linking).
-
-## Global player account
-
-A verified email links the player to a global ggscale account. That account carries the display name and friend graph across your games, while saves, scores, and the numeric `player_id` remain scoped to a Game Project. Anonymous players must link email before they can use friends; Steam sign-in supplies a stable platform identity but can also be combined with email linking.
+| Status | Meaning | Client action |
+| --- | --- | --- |
+| `401 unauthorized` | The API key is missing or unknown. On a player call, the session token is missing, expired, or not valid. | Check the key. Refresh the session or sign in again. |
+| `403 forbidden` | The API key is revoked, or the Account Tenant is disabled. | Use a valid key. |
+| `401 invalid credentials` | The email or password is wrong. | Ask the player to try again. |
+| `401 invalid refresh` | The refresh token is unknown, expired, revoked, or already used. | Sign in again. |
+| `401` on Steam or custom token | The ticket or token is not valid. | Get a new ticket or token. |
+| `403 email not verified` | The password is correct, but the email is not verified. | Show the verify screen. Offer `POST /v1/auth/verify/resend`. |
+| `403 account banned` | The Account Tenant banned this player. | Do not retry. |
+| `400 invalid email or code` | The code is wrong or expired. The text does not show if the email exists. | Ask for a new code. |
+| `429 too many attempts` | The code had 5 wrong attempts and is no longer valid. On password reset, this can also be the 24-hour lock below. | Ask for a new code. |
+| `429 account locked, contact support` | Email verification had 20 wrong codes in total. The account stays locked for 24 hours. | Stop. Show a support message. |
 
 [Full reference](https://automoto.github.io/ggscale-api-docs/): the `/v1/auth/*` operations.

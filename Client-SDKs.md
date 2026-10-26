@@ -1,20 +1,22 @@
 # Client SDKs
 
-You can integrate with ggscale two ways: through a supported language SDK, or by calling the API directly.
-
-The generated [API reference](https://automoto.github.io/ggscale-api-docs/) documents every feature and route.
+You can connect your game to GG Scale through an SDK, or you can call the HTTP API directly.
 
 ## SDKs
 
-The SDKs provide helpers for authentication, the session token header, typed request and response bodies, realtime events, and matchmaking polling recovery, so you do not hand-roll them.
+The SDKs do these tasks for you: sign-in, the session token header, typed request and response bodies, realtime events, and matchmaking poll recovery.
 
-- **Go**: [`github.com/automoto/ggscale-go`](https://github.com/automoto/ggscale-go). Full coverage of the `/v1` API. Install with `go get`, then follow the repo's README.
-- **C#**: [`github.com/automoto/gg-scale-sdk-C-Sharp`](https://github.com/automoto/gg-scale-sdk-C-Sharp) a generic library that supports Unity, Godot, and MonoGame.
+The SDKs are written by hand. Tests check them against the API spec.
 
-Each SDK keeps its own guide and versioning in its repository, so this wiki links out instead of duplicating them.
+- Go: [`github.com/automoto/ggscale-go`](https://github.com/automoto/ggscale-go). It covers the `/v1` routes that game code uses. Install it with `go get github.com/automoto/ggscale-go`. Then follow its README.
+- C#: [`github.com/automoto/gg-scale-sdk-C-Sharp`](https://github.com/automoto/gg-scale-sdk-C-Sharp). One library supports Unity, Godot, and MonoGame. There is no NuGet or Unity UPM package yet. Clone the repository and follow its README.
+
+Each SDK has its own guide and version numbers in its repository.
 
 ## Raw HTTP
 
-You do not have to use an SDK. Every feature is reachable by making direct HTTP calls, and the API contract is described in `openapi.yaml` at the repository root. You can generate a client for any language from that spec, or call the endpoints with any HTTP library.
+You do not need an SDK. You can call every feature with an HTTP library. The API spec is [`openapi.yaml`](https://github.com/automoto/gg-scale/blob/main/openapi.yaml) in the server repository. You can make a client for other languages from that file.
 
-Two headers cover most calls: the API key on every request, and the session token for calls that act for a player. See [Core Concepts](Core-Concepts) for how they fit, and [Using the API](api_routes) for the authentication headers, the base URL, and where the rendered endpoint reference lives.
+- [Core Concepts](Core-Concepts#api-key) explains the API key and session token headers.
+- [Using the API](api_routes) gives the base URL, the error format, and the limits.
+- The [API reference](https://automoto.github.io/ggscale-api-docs/) lists every route.
