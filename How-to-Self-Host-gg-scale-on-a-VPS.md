@@ -225,6 +225,8 @@ services:
     volumes:
       - ./state:/run/ggscale
     networks: [frontend, backend]
+    # Above DRAIN_TIMEOUT (30s) plus the shutdown that follows; see Process-Lifecycle.
+    stop_grace_period: 120s
     logging: *logging
 
   caddy:
