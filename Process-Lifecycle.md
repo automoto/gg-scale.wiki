@@ -22,7 +22,7 @@ starting ──▶ active ◀──▶ draining ──▶ stopping
 | `draining` | Refuses new work while work in flight continues. Entered by `POST /lifecycle/drain` or `SIGTERM`. |
 | `stopping` | The `SIGTERM` drain wait has ended and the process is shutting down. |
 
-State is held in memory. A restarted process starts in `starting` and becomes `active` once its listeners are up, even if it was draining before.
+Each process keeps its state in memory only. A restarted process starts in `starting` and becomes `active` once its listeners are up, even if it was draining before.
 
 ## Routes
 
@@ -79,7 +79,7 @@ Between steps 2 and 3 the API server closes the remaining WebSockets with code `
 
 A second `SIGTERM` or `SIGINT` during the wait kills the process at once. Open sockets get no `1001` and deferred cleanup does not run.
 
-`DRAIN_TIMEOUT` is a Go duration such as `30s` or `2m`. It defaults to `30s` on the API server and `0s` on a relay node. You drain a relay through `POST /lifecycle/drain` before you stop it, and TURN allocations usually outlive a short wait, so an undrained relay closes its allocations and exits at once.
+`DRAIN_TIMEOUT` is a Go duration such as `30s` or `2m`. It defaults to `30s` on the API server and `0s` on a relay node. The relay default is `0s` because you drain a relay with `POST /lifecycle/drain` before stopping it, and TURN allocations usually outlast any short wait anyway. An undrained relay that gets `SIGTERM` closes its allocations and exits at once.
 
 ### Container stop timeout
 

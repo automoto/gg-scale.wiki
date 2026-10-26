@@ -22,7 +22,7 @@ PLATFORM_ADMIN_TOKEN=...            # >= 32 bytes, enables /v1/admin/relay-nodes
 RELAY_PROBE_TOKEN=...               # the relay nodes' LIFECYCLE_TOKEN
 ```
 
-The API servers must be able to reach `RELAY_HEALTH_ADDR`, because the probe reads `GET /lifecycle` there. Give the relay nodes a `LIFECYCLE_TOKEN` that differs from the API servers' own, since the probe sends it to every registered node. [Operator Tokens](Operator-Tokens) explains why.
+The API servers must be able to reach `RELAY_HEALTH_ADDR`, because the probe reads `GET /lifecycle` there. Give the relay nodes a `LIFECYCLE_TOKEN` that differs from the API servers' own, since the probe sends it to every registered node. [Operator Tokens](Operator-Tokens) lists every token and what a leak exposes.
 
 ## Ports
 
@@ -62,7 +62,7 @@ A node drops out after its next probe if it stops answering, answers non-`2xx`, 
 
 The probe is the River job `relay_node_probe`. It runs on its own queue, once across the API server cluster, so slow jobs on the default queue cannot delay it. If River fails to start, each API server logs a warning and probes the nodes itself every 10 seconds.
 
-A change on a node reaches credentials in about 15 seconds: up to 10 seconds until the next probe, up to 3 for the probe to time out, and up to 2 while each API server uses its cached eligible set. Any delay in running the probe job adds to that. Rather than wait a fixed time, watch the node in the admin list. Once its `eligible` and `last_probe_at` fields show the change, wait 2 more seconds.
+A change on a node reaches credentials in about 15 seconds: up to 10 seconds until the next probe, up to 3 for the probe to time out, and up to 2 while each API server uses its cached eligible set. Any delay in running the probe job adds to that. To see when a change has landed, watch the node in the admin list: once its `eligible` and `last_probe_at` fields show it, wait 2 more seconds.
 
 ## Admin API
 
@@ -98,7 +98,7 @@ Setting `RELAY_PUBLIC_IP` on an API server runs a TURN relay inside it, advertis
 
 The embedded relay has no region. It is listed only when a response falls back to every eligible node, which includes the case where no registered node is eligible, and when the registry cannot be read. A single-host install therefore needs no registration.
 
-The embedded relay is not probed and cannot be drained. Do not register it as a node: its `GET /lifecycle` reports `role: "api"`, so the probe marks it unhealthy. To stop listing it, unset `RELAY_PUBLIC_IP` on that API server.
+Nothing probes the embedded relay, and it cannot be drained. Do not register it as a node: its `GET /lifecycle` reports `role: "api"`, so the probe marks it unhealthy. To stop listing it, unset `RELAY_PUBLIC_IP` on that API server.
 
 ## Replacing a node (blue/green)
 

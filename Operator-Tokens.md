@@ -15,9 +15,7 @@ You never set the control panel bootstrap token: the server generates it on a fr
 
 ## Give relay nodes their own token
 
-The probe sends `RELAY_PROBE_TOKEN` to every `lifecycle_url` a platform admin registers, often over plain `http` on a private network, so assume relay hosts and platform admins hold it. Give the relay nodes a `LIFECYCLE_TOKEN` that differs from the API servers' own, and set `RELAY_PROBE_TOKEN` to the relay value. A leaked relay token then lets someone drain relays and nothing more, and an admin can already take a relay out of service by retiring it. An API server logs a warning at startup when `RELAY_PROBE_TOKEN` equals its own `LIFECYCLE_TOKEN`.
-
-Keep `RELAY_HEALTH_ADDR` on a private network, or serve it behind TLS, so the token never crosses an untrusted network.
+The probe sends `RELAY_PROBE_TOKEN` to every `lifecycle_url` a platform admin registers, often over plain `http` on a private network, so assume relay hosts and platform admins hold it. Give the relay nodes a `LIFECYCLE_TOKEN` that differs from the API servers' own, and set `RELAY_PROBE_TOKEN` to the relay value. A leaked relay token then lets someone drain relays, which an admin can already do by retiring them. An API server logs a warning at startup when `RELAY_PROBE_TOKEN` equals its own `LIFECYCLE_TOKEN`. Keep `RELAY_HEALTH_ADDR` on a private network, or serve it behind TLS, so the token never crosses an untrusted network.
 
 When `RELAY_PROBE_TOKEN` does not match a node's `LIFECYCLE_TOKEN`, the node's probes get `401` and it stops being listed. The mismatch is logged once per node across the cluster. A node accepts one token at a time, so update `RELAY_PROBE_TOKEN` on the API servers when you rotate the relay token, and expect each node to stay unlisted until both sides match.
 
