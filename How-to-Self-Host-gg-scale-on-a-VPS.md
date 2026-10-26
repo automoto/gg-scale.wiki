@@ -14,9 +14,8 @@ private Docker networks.
 One host is not high availability. If the VPS or its disk fails, the service
 stops. Keep off-host backups (step 9).
 
-The game server fleet (beta) and the TURN relay are off in this guide. Add them
-after this setup works. See [Game Server Fleet](Game-Server-Fleet) and
-[P2P Connectivity and TURN Relay](P2P-Connectivity-and-TURN-Relay).
+The TURN relay is off until you do step 12. The game server fleet (beta) is off
+in this guide. See [Game Server Fleet](Game-Server-Fleet).
 
 ## Before you start
 
@@ -275,6 +274,11 @@ gg-scale trusts the client IP header only from peers in `PROXY_SUBNET`. Only
 Caddy and gg-scale are on that network, so public clients cannot spoof their
 IP.
 
+Keep `stop_grace_period: 120s`. On `SIGTERM`, gg-scale waits up to
+`DRAIN_TIMEOUT` (default `30s`) for open work, then runs its shutdown steps.
+Docker's 10 s default stops the process before it finishes. See
+[Process Lifecycle](Process-Lifecycle#container-stop-timeout).
+
 ## 6. Write the `Caddyfile`
 
 Create `/opt/ggscale/Caddyfile`:
@@ -286,9 +290,17 @@ Create `/opt/ggscale/Caddyfile`:
 
 {$GGSCALE_DOMAIN} {
 	header Strict-Transport-Security "max-age=31536000"
+
+	@ops path /readyz /lifecycle /lifecycle/* /internal/*
+	respond @ops 404
+
 	reverse_proxy ggscale:8080
 }
 ```
+
+The `@ops` rule keeps the readiness, lifecycle, and internal routes off the
+internet. gg-scale serves them on the same port as the API. `/metrics` stays
+public because it needs a bearer token.
 
 Caddy gets and renews the certificate. It also handles WebSockets and sends
 `X-Forwarded-For`. See
@@ -328,6 +340,7 @@ curl -fsS https://api.example.com/v1/healthz                        # 200, "stat
 curl -sS -o /dev/null -w '%{http_code}\n' https://api.example.com/metrics   # 401
 curl -sSI -H 'Origin: https://play.example.com' https://api.example.com/v1/healthz \
   | grep -i access-control-allow-origin                             # your origin
+curl -sS -o /dev/null -w '%{http_code}\n' https://api.example.com/lifecycle # 404
 ```
 
 Also make sure that ports 5432, 8080, and 2019 are closed from the outside.
@@ -407,10 +420,80 @@ upgrade.
 
 4. Do the checks in step 7 again.
 
+On one host, the API is down while the container restarts. The old container
+stops new WebSocket connections first. Then it closes the open ones with code
+`1001` so that clients reconnect. You do not need `LIFECYCLE_TOKEN` on one
+host, because there is no second server to move traffic to. To drain servers
+behind a load balancer, see [Process Lifecycle](Process-Lifecycle) and
+[Operator Tokens](Operator-Tokens).
+
 A PostgreSQL major-version change is a database migration. Follow the
 [PostgreSQL upgrade docs](https://www.postgresql.org/docs/current/upgrading.html).
 
 Do not run `docker compose down -v`. It deletes the database volume.
+
+## 12. Add the TURN relay (optional)
+
+A TURN relay forwards traffic between players when a direct P2P connection
+fails. On one host, run the relay inside the gg-scale container. This embedded
+relay needs no registration. It uses UDP only.
+
+1. Make the shared secret:
+
+   ```bash
+   cd /opt/ggscale
+   (umask 077; openssl rand -hex 32 > secrets/relay_shared_secret)
+   chmod 0644 secrets/relay_shared_secret
+   ```
+
+2. Add the VPS public IPv4 address to `.env`:
+
+   ```dotenv
+   RELAY_PUBLIC_IP=203.0.113.10
+   ```
+
+3. Add these lines to the `ggscale` service in `compose.yml`, and add the
+   secret to the top-level `secrets:` list:
+
+   ```yaml
+       environment:
+         FEATURE_P2P_RELAY_ENABLED: "true"
+         RELAY_SHARED_SECRET_FILE: /run/secrets/relay_shared_secret
+         RELAY_PUBLIC_IP: ${RELAY_PUBLIC_IP:?}
+         RELAY_MIN_PORT: "49152"
+         RELAY_MAX_PORT: "49407"
+         # Keep at or below the port range width (256 here).
+         RELAY_MAX_ALLOCATIONS: "256"
+       secrets:
+         - relay_shared_secret
+       ports:
+         - "3478:3478/udp"
+         - "49152-49407:49152-49407/udp"
+   ```
+
+   ```yaml
+   secrets:
+     relay_shared_secret: { file: ./secrets/relay_shared_secret }
+   ```
+
+   Each relay allocation uses one port from the range. If you expect more
+   players to use the relay at the same time, make the range larger and
+   increase `RELAY_MAX_ALLOCATIONS` to match.
+
+4. Open UDP 3478 and UDP 49152-49407 inbound in both firewalls (step 1).
+5. Run `sudo docker compose up -d ggscale`.
+6. In the control panel, as the platform administrator, open the Account
+   Tenant's settings. Grant the "P2P relay (TURN)" feature. Then give the Game
+   Project's API key the `p2p_relay` scope. Without both, the relay credentials
+   request fails for that project.
+
+To check, call `POST /v1/relay/credentials` as in
+[P2P Connectivity and TURN Relay](P2P-Connectivity-and-TURN-Relay). The `urls`
+field must contain `turn:<RELAY_PUBLIC_IP>:3478?transport=udp`.
+
+The embedded relay cannot be drained, and it has no TCP or TLS listener. If
+players are behind firewalls that block UDP, or if you need more than one
+relay, run dedicated relay nodes. See [Relay Operations](Relay-Operations).
 
 ## Troubleshooting
 
