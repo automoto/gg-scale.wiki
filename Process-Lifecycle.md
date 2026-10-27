@@ -41,14 +41,16 @@ Each process keeps its state in memory only. A restarted process starts in `star
 | Route | Auth | Behavior |
 |---|---|---|
 | `GET /readyz` | Open | `200` in `active`, `503` otherwise. The body is the state name. |
-| `GET /lifecycle` | `LIFECYCLE_TOKEN` when set, else open | The JSON below. |
+| `GET /lifecycle` | `LIFECYCLE_TOKEN` or `LIFECYCLE_READ_TOKEN` when either is set, else open | The JSON below. |
 | `POST /lifecycle/drain` | `LIFECYCLE_TOKEN`, required | Moves to `draining`. A repeat returns `200` and changes nothing. |
 | `POST /lifecycle/resume` | `LIFECYCLE_TOKEN`, required | Moves back to `active`. Idempotent. Returns `409` once `SIGTERM` has arrived, including during the drain wait. |
 | `GET /healthz` (relay), `GET /v1/healthz` (API) | Open | Liveness: `200` in every state while the process runs. |
 
 Both `POST` routes return the same JSON as `GET /lifecycle`.
 
-With `LIFECYCLE_TOKEN` set, send `Authorization: Bearer <token>`. A missing or wrong token gets `401`. Without the token, `GET /lifecycle` is open and the `POST` routes return `404`, so nobody can drain a process that has no token. The token must be 32 bytes or more. It supports `LIFECYCLE_TOKEN_FILE`. See [Operator Tokens](Operator-Tokens).
+With `LIFECYCLE_TOKEN` set, send `Authorization: Bearer <token>`. A missing or wrong token gets `401`. Without the token, `GET /lifecycle` is open and the `POST` routes return `404`, so nobody can drain a process that has no token. The token must be 32 bytes or more. It supports `LIFECYCLE_TOKEN_FILE`.
+
+`LIFECYCLE_READ_TOKEN` is an optional second token for probes and monitors. It allows `GET /lifecycle` and nothing else, so its holder cannot drain or resume the process. It must be 32 bytes or more and different from `LIFECYCLE_TOKEN`, and it supports `LIFECYCLE_READ_TOKEN_FILE`. When it is set, `GET /lifecycle` needs one of the two tokens, even if `LIFECYCLE_TOKEN` is empty. It needs the release after v0.9.73. See [Operator Tokens](Operator-Tokens).
 
 ```json
 {

@@ -15,16 +15,17 @@ RELAY_PUBLIC_IP=203.0.113.10        # IPv4 address clients reach
 RELAY_SHARED_SECRET=...             # >= 32 bytes, same value as the API servers
 RELAY_HEALTH_ADDR=:9091             # /healthz, /metrics, lifecycle routes
 LIFECYCLE_TOKEN=...                 # >= 32 bytes, enables drain and resume
+LIFECYCLE_READ_TOKEN=...            # >= 32 bytes, read-only, for the probe
 ```
 
 On the API servers:
 
 ```sh
 PLATFORM_ADMIN_TOKEN=...            # >= 32 bytes, enables /v1/admin/relay-nodes
-RELAY_PROBE_TOKEN=...               # the relay nodes' LIFECYCLE_TOKEN
+RELAY_PROBE_TOKEN=...               # the relay nodes' LIFECYCLE_READ_TOKEN
 ```
 
-The API servers must reach `RELAY_HEALTH_ADDR`, because the probe reads `GET /lifecycle` there. Give the relay nodes their own `LIFECYCLE_TOKEN`. See [Give relay nodes their own token](Operator-Tokens#give-relay-nodes-their-own-token).
+The API servers must reach `RELAY_HEALTH_ADDR`, because the probe reads `GET /lifecycle` there. Give the relay nodes their own tokens, and give the probe only the read token. See [Give relay nodes their own token](Operator-Tokens#give-relay-nodes-their-own-token). `LIFECYCLE_READ_TOKEN` needs the release after v0.9.73; on v0.9.73, set `RELAY_PROBE_TOKEN` to the relay nodes' `LIFECYCLE_TOKEN`.
 
 ## Ports
 
@@ -75,7 +76,7 @@ A node drops out after its next probe if one of these occurs:
 
 If no probes run, a node drops out when its last good probe is 30 seconds old.
 
-A `401` means that `RELAY_PROBE_TOKEN` does not match the `LIFECYCLE_TOKEN` of the node. One API server in the cluster logs this one time for each node. In the admin list, `last_probe_error` tells why the last probe failed, for example `timeout`, `status 503`, or `unauthorized`.
+A `401` means that `RELAY_PROBE_TOKEN` matches neither the `LIFECYCLE_READ_TOKEN` nor the `LIFECYCLE_TOKEN` of the node. One API server in the cluster logs this one time for each node. In the admin list, `last_probe_error` tells why the last probe failed, for example `timeout`, `status 503`, or `unauthorized`.
 
 The probe is the River job `relay_node_probe`. It runs on its own queue, one time across the API server cluster, so slow jobs on the default queue cannot delay it. If River does not start, each API server logs a warning. It then probes the nodes itself every 10 seconds.
 
@@ -172,7 +173,7 @@ To roll back before step 5, run `POST $OLD/lifecycle/resume` and `POST $NEW/life
 
 GG Scale no longer reads `RELAY_URLS`. An API server with `RELAY_URLS` set refuses to start. To upgrade:
 
-1. On the API servers, set `PLATFORM_ADMIN_TOKEN` and `RELAY_PROBE_TOKEN`, and remove `RELAY_URLS`. Give each relay node a `RELAY_HEALTH_ADDR` that the API servers can reach. Set its `LIFECYCLE_TOKEN` to the value of `RELAY_PROBE_TOKEN`.
+1. On the API servers, set `PLATFORM_ADMIN_TOKEN` and `RELAY_PROBE_TOKEN`, and remove `RELAY_URLS`. Give each relay node a `RELAY_HEALTH_ADDR` that the API servers can reach. Set its `LIFECYCLE_READ_TOKEN` (or, on v0.9.73, its `LIFECYCLE_TOKEN`) to the value of `RELAY_PROBE_TOKEN`.
 2. Deploy. Relay credential requests get `503` until a probe sees a registered node. An API server with an embedded relay is the exception.
 3. Register every relay node that was in `RELAY_URLS`.
 

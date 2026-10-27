@@ -163,7 +163,7 @@ and [Relay Operations](Relay-Operations) for relay nodes and their settings.
 | `RELAY_CRED_TTL` | `5m` | Lifetime of issued relay credentials. |
 | `RELAY_REALM` | `ggscale` | TURN realm. |
 | `PLATFORM_ADMIN_TOKEN` | empty | Turns on `/v1/admin/relay-nodes` to register relay nodes. 32 bytes or more. Supports `_FILE`. |
-| `RELAY_PROBE_TOKEN` | empty | Bearer token that the probe sends to relay nodes. Set it to their `LIFECYCLE_TOKEN`. Supports `_FILE`. |
+| `RELAY_PROBE_TOKEN` | empty | Bearer token that the probe sends to relay nodes. Set it to their `LIFECYCLE_READ_TOKEN` (on v0.9.73, their `LIFECYCLE_TOKEN`). Supports `_FILE`. |
 | `RELAY_PUBLIC_IP` | empty | IPv4 address of the relay embedded in this server. Empty means no embedded relay. |
 | `RELAY_BIND_ADDR` / `RELAY_UDP_PORT` | `0.0.0.0` / `3478` | Listener address of the embedded relay. |
 | `RELAY_MIN_PORT` / `RELAY_MAX_PORT` | `0` / `0` | UDP port range for relayed media. Set both or neither. `0` / `0` uses the OS ephemeral range. |
@@ -184,6 +184,7 @@ The API server and relay nodes read these. See [Process Lifecycle](Process-Lifec
 | Variable | Default | Purpose |
 |---|---|---|
 | `LIFECYCLE_TOKEN` | empty | Bearer token for `/lifecycle`. It turns on drain and resume. 32 bytes or more. Supports `_FILE`. |
+| `LIFECYCLE_READ_TOKEN` | empty | Read-only token for `GET /lifecycle`; never allows drain or resume. Give it to probes. 32 bytes or more, different from `LIFECYCLE_TOKEN`. Supports `_FILE`. Needs the release after v0.9.73. |
 | `DRAIN_TIMEOUT` | `30s` API, `0s` relay | Maximum time that `SIGTERM` waits for work in progress. See [Container stop timeout](Process-Lifecycle#container-stop-timeout). |
 
 ## Matchmaking
