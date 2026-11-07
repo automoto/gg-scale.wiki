@@ -89,6 +89,7 @@ An operator with player-management permission can open **Account Tenant → Game
 - Request deletion for the player.
 - See the scheduled purge time.
 - Cancel a pending deletion.
+- Change a request from the player into an admin deletion, with **Make this an admin deletion**. The purge time does not move. The player can no longer cancel the deletion.
 
 The platform audit log records requests and cancels from the control panel. The purge writes a `player.purge` service audit event.
 

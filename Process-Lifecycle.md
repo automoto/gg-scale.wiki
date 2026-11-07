@@ -50,7 +50,7 @@ Both `POST` routes return the same JSON as `GET /lifecycle`.
 
 With `LIFECYCLE_TOKEN` set, send `Authorization: Bearer <token>`. A missing or wrong token gets `401`. Without the token, `GET /lifecycle` is open and the `POST` routes return `404`, so nobody can drain a process that has no token. The token must be 32 bytes or more. It supports `LIFECYCLE_TOKEN_FILE`.
 
-`LIFECYCLE_READ_TOKEN` is an optional second token for probes and monitors. It allows `GET /lifecycle` and nothing else, so its holder cannot drain or resume the process. It must be 32 bytes or more and different from `LIFECYCLE_TOKEN`, and it supports `LIFECYCLE_READ_TOKEN_FILE`. When it is set, `GET /lifecycle` needs one of the two tokens, even if `LIFECYCLE_TOKEN` is empty. It needs the release after v0.9.73. See [Operator Tokens](Operator-Tokens).
+`LIFECYCLE_READ_TOKEN` is an optional second token for probes and monitors. It allows `GET /lifecycle` and nothing else, so its holder cannot drain or resume the process. It must be 32 bytes or more and different from `LIFECYCLE_TOKEN`, and it supports `LIFECYCLE_READ_TOKEN_FILE`. When it is set, `GET /lifecycle` needs one of the two tokens, even if `LIFECYCLE_TOKEN` is empty. It needs v0.9.74 or later. See [Operator Tokens](Operator-Tokens).
 
 ```json
 {

@@ -25,7 +25,7 @@ The response is the public profile of the target player. Use its id in `POST /v1
 | `GET /v1/friends` | List friends. Default `status` is `accepted`. Other values: `pending`, `rejected`, `blocked`. `limit`: default 50, maximum 100. `cursor`: the `next_cursor` from the previous page. |
 | `POST /v1/friends/{player_id}/request` | Send a request. |
 | `POST /v1/friends/{player_id}/accept` | Accept a pending request from this player. |
-| `POST /v1/friends/{player_id}/reject` | Reject a pending request, or end an accepted friendship. |
+| `POST /v1/friends/{player_id}/reject` | Reject a pending request. To end an accepted friendship, use `DELETE /v1/friends/{player_id}`. |
 | `POST /v1/friends/{player_id}/block` | Block a player. |
 | `POST /v1/friends/{player_id}/unblock` | Remove a block. |
 | `DELETE /v1/friends/{player_id}` | Remove a friend. |
@@ -87,7 +87,7 @@ A game server can read them with the [Server-Tier API](Server-Tier-API#player-re
 | `400` | Bad `status` value on the list, or a bad address on `PUT /v1/account/remote-addrs`. |
 | `403 link a gg-scale account to use friends` | The caller has no linked account. [Link one](Account-Linking). |
 | `403 forbidden` | On remote addresses: the target is not an accepted friend, or a block exists. |
-| `404` | The target is unknown, has no linked account, or blocked the caller. On accept or reject: no pending request. |
-| `409 illegal transition` | The request is not in a state that allows this change. |
+| `404` | The target is unknown, has no linked account, or blocked the caller. On accept or reject: no request exists, or a block hides it. |
+| `409 illegal transition` | The request is not in a state that allows this change, for example a reject of a request that is already accepted. |
 
 [Full reference](https://automoto.github.io/ggscale-api-docs/): the `/v1/friends/*`, `/v1/players/by-code/*`, `/v1/profile/friend-code`, `/v1/presence`, and `/v1/account/remote-addrs` operations.

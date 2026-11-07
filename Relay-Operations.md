@@ -25,7 +25,7 @@ PLATFORM_ADMIN_TOKEN=...            # >= 32 bytes, enables /v1/admin/relay-nodes
 RELAY_PROBE_TOKEN=...               # the relay nodes' LIFECYCLE_READ_TOKEN
 ```
 
-The API servers must reach `RELAY_HEALTH_ADDR`, because the probe reads `GET /lifecycle` there. Give the relay nodes their own tokens, and give the probe only the read token. See [Give relay nodes their own token](Operator-Tokens#give-relay-nodes-their-own-token). `LIFECYCLE_READ_TOKEN` needs the release after v0.9.73; on v0.9.73, set `RELAY_PROBE_TOKEN` to the relay nodes' `LIFECYCLE_TOKEN`.
+The API servers must reach `RELAY_HEALTH_ADDR`, because the probe reads `GET /lifecycle` there. Give the relay nodes their own tokens, and give the probe only the read token. See [Give relay nodes their own token](Operator-Tokens#give-relay-nodes-their-own-token). `LIFECYCLE_READ_TOKEN` needs v0.9.74 or later; on v0.9.73, set `RELAY_PROBE_TOKEN` to the relay nodes' `LIFECYCLE_TOKEN`.
 
 ## Ports
 
@@ -38,6 +38,8 @@ The API servers must reach `RELAY_HEALTH_ADDR`, because the probe reads `GET /li
 | Health, metrics, lifecycle | TCP | `RELAY_HEALTH_ADDR` | off |
 
 Set a media port range, so that the firewall opens only that range. `RELAY_MAX_ALLOCATIONS` defaults to `4000`. Keep it at or below the width of the range. Keep `RELAY_HEALTH_ADDR` on a private network, for example a tailnet. Do not put it on the public interface.
+
+With TURNS on, the node reads the certificate and key files each minute. When their content changes, it loads the new pair, so a renewal does not need a restart. If a pair does not load, the node keeps the last good certificate, logs the error, and tries again.
 
 ## Health and metrics
 
@@ -54,6 +56,8 @@ Set a media port range, so that the firewall opens only that range. `RELAY_MAX_A
 | `ggscale_lifecycle_state` | A node left in `draining` after a deploy. |
 | `ggscale_lifecycle_work_refused_total` | Clients still sent to a draining node. |
 | `ggscale_relay_no_eligible_nodes_total` | On the API servers: credential requests refused because no node was eligible. |
+| `ggscale_relay_registry_node_eligible` | On the API servers: `0` for a node that credentials do not list. Each API server reports the same registry, so aggregate with `max by (node_id)`. |
+| `ggscale_relay_registry_node_probe_ok` | On the API servers: `0` for a node that serves but failed its last probe. Aggregate the same way. |
 
 ## Which nodes credentials list
 

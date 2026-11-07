@@ -71,6 +71,8 @@ graph TD
 | Fleet | `fleet.Manager`, `fleet.Backend` | Dedicated server orchestration through Agones (Kubernetes) or a custom gRPC plugin |
 | Storage | `storagelimit.LimitStore` | Per-player key-value cloud saves with ETag optimistic concurrency and size limits |
 | Relay | `relay.Issuer`, `relay.Server` | TURN-REST credential issuance and a standalone P2P relay built on `pion/turn` |
+| Single sign-on | `internal/sso` | Google sign-in for the player website and the control panel. See [Single Sign-On](Single-Sign-On) |
+| Agent access | `internal/mcp` | MCP endpoint for coding agents, with tokens that each work for one project. See [MCP Server](MCP-Server) |
 
 ## Request flow
 
@@ -138,6 +140,8 @@ There are three kinds of identity:
 
 See [Authentication and Players](Authentication-and-Players) and [Player Accounts](Player-Accounts).
 
+An MCP token is a separate credential for coding agents. It works for one project, and it can never do more than the person who made it. See [MCP Server](MCP-Server).
+
 A player session is a short-lived JWT, signed with an HMAC key. On each request, the server compares the token with a stored session epoch. A revoked session stops at its next request, before the JWT expires. Bans and tenant disables work the same way.
 
 Authorization on top of tenant isolation uses Casbin. The policy is in Postgres. Each host loads it again every 10 seconds, so there is no push channel to operate.
@@ -177,6 +181,7 @@ Periodic maintenance runs on [River](https://riverqueue.com), a job queue in Pos
 - The player deletion purge.
 - Relay node probes.
 - Storage quota warning emails.
+- Removal of tenant sign-up approvals with an expired link.
 
 If River cannot start, the server logs the error and starts anyway. Forgot-password emails then go out from in-process goroutines, and each API server probes the relay nodes itself.
 
@@ -213,5 +218,5 @@ Commercial billing is in a separate closed repository. The open-source build has
 ## Further reading
 
 - [Core Concepts](Core-Concepts): Account Tenant, Game Project, player, and API key.
-- [Configuration Reference](Configuration-Reference): every environment variable.
+- [Configuration Reference](Configuration-Reference): the environment variables that you set most often.
 - [Feature Guides](Feature-Guides): per-feature detail.

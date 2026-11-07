@@ -16,7 +16,7 @@ Other people get access to the control panel through an invite.
 
 You cannot invite a person as `owner`. The person who creates the Account Tenant is its owner.
 
-The invite email has a link that is valid for 3 days. On the local stack, the email goes to Mailpit at http://localhost:8025. A new teammate sets a password. A teammate who already has an account signs in.
+The invite email has a link that is valid for 3 days. On the local stack, the email goes to Mailpit at http://localhost:8025. A new teammate sets a password, or uses Google if [Single Sign-On](Single-Sign-On) is on. A teammate who already has an account signs in.
 
 ## 2. Connect a game client
 
@@ -45,3 +45,14 @@ P2P game modes do not need a dedicated game server. If your game uses an authori
 - Use the [Game Server Fleet](Game-Server-Fleet) to start servers when a match needs one.
 
 Both are part of the fleet feature, which is beta. The server must have `FEATURE_FLEET_ENABLED=true`. The API key needs the `fleet` scope, and the Account Tenant needs the `dedicated_servers` grant.
+
+## 5. Let developers request an Account Tenant (optional)
+
+This step is for a platform admin. A developer can request an Account Tenant from a public form. The form is closed by default, and a request gives no access until you approve it.
+
+1. Open **Account Tenant sign-ups** in the platform admin menu. Select **Enable public sign-up**.
+2. The developer submits the form at `/v1/control-panel/request-access`.
+3. On the **Account Tenant sign-ups** page, you can edit the name of the Account Tenant. Then select **Approve & email invite** or **Deny**. A denied email cannot send a new request.
+4. The developer opens the emailed link, which is valid for 3 days, and sets a password of 12 characters or more. A developer who already has an account enters the existing password. If [Single Sign-On](Single-Sign-On) is on, the developer can use Google. GG Scale makes the Account Tenant at this step.
+
+If the email already has a request and the name is free, the form gives the normal response, so it does not show who applied. An hourly job removes approvals with an expired link. This releases the name and the email, and the developer can send a new request.

@@ -19,13 +19,7 @@ When Google sign-in is on, the sign-in page shows a Google button:
 - To link or unlink Google, the player must give the current password. If the account has no password, the player must give a two-factor code, if two-factor authentication is on.
 - A player cannot unlink Google if it is the only sign-in method.
 
-### Set up Google sign-in
-
-1. In the Google Cloud console, make an OAuth client of the type "Web application". Follow Google's [OAuth 2.0 for web server applications](https://developers.google.com/identity/protocols/oauth2/web-server) guide.
-2. Add this authorized redirect URI: `<CONTROL_PANEL_BASE_URL>/v1/players/account/sso/google/callback`.
-3. Set `PLAYER_SSO_GOOGLE_CLIENT_ID` and `PLAYER_SSO_GOOGLE_CLIENT_SECRET`. Set both or neither. You must also set `CONTROL_PANEL_BASE_URL`. If not, the server does not start.
-
-GG Scale asks Google for the `openid`, `email`, and `profile` scopes.
+To turn on Google sign-in, see [Single Sign-On](Single-Sign-On).
 
 ## Two-factor authentication
 

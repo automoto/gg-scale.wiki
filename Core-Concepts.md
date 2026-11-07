@@ -47,6 +47,10 @@ A scope gives a key access to one feature. There are three scopes:
 
 You add `p2p_relay` and `fleet` to a key on the **API keys** page. Two conditions must be true first. The server must have the feature on. The Account Tenant or Game Project must have a grant for it. See [Quotas, Tiers, and Entitlements](Quotas-Tiers-and-Entitlements). Give each key only the scopes that it needs.
 
+### MCP tokens
+
+An MCP token (`ggm_...`) is a separate credential for coding agents. It is not an API key, and it works only on `/mcp`. See [MCP Server](MCP-Server).
+
 ## Session token
 
 When a player signs in, GG Scale returns an `access_token`. This is the session token. It is a short-lived JWT that identifies the player. Send it with the API key on each call that acts for a player:

@@ -33,11 +33,13 @@
   - [Server Browser (beta)](Server-Browser)
   - [Game Server Fleet (beta)](Game-Server-Fleet)
   - [Server-Tier API](Server-Tier-API)
+  - [MCP Server](MCP-Server)
 
 ### Self-Hosting
 
 - [How to Self-Host GG Scale on a VPS](How-to-Self-Host-gg-scale-on-a-VPS)
 - [Configuration Reference](Configuration-Reference)
+- [Single Sign-On](Single-Sign-On)
 - [Relay Operations](Relay-Operations)
 - [Process Lifecycle](Process-Lifecycle)
 - [Operator Tokens](Operator-Tokens)

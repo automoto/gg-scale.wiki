@@ -103,9 +103,7 @@ Google apps:
 - `{CONTROL_PANEL_BASE_URL}/v1/players/account/sso/google/callback`
 - `{CONTROL_PANEL_BASE_URL}/v1/control-panel/sso/google/callback`
 
-For the Google setup, see
-[Google's OAuth 2.0 guide](https://developers.google.com/identity/protocols/oauth2/web-server).
-For the player side, see [Player Accounts](Player-Accounts).
+For the setup steps and the rules, see [Single Sign-On](Single-Sign-On).
 
 ## Email
 
@@ -184,7 +182,7 @@ The API server and relay nodes read these. See [Process Lifecycle](Process-Lifec
 | Variable | Default | Purpose |
 |---|---|---|
 | `LIFECYCLE_TOKEN` | empty | Bearer token for `/lifecycle`. It turns on drain and resume. 32 bytes or more. Supports `_FILE`. |
-| `LIFECYCLE_READ_TOKEN` | empty | Read-only token for `GET /lifecycle`; never allows drain or resume. Give it to probes. 32 bytes or more, different from `LIFECYCLE_TOKEN`. Supports `_FILE`. Needs the release after v0.9.73. |
+| `LIFECYCLE_READ_TOKEN` | empty | Read-only token for `GET /lifecycle`; never allows drain or resume. Give it to probes. 32 bytes or more, different from `LIFECYCLE_TOKEN`. Supports `_FILE`. Needs v0.9.74 or later. |
 | `DRAIN_TIMEOUT` | `30s` API, `0s` relay | Maximum time that `SIGTERM` waits for work in progress. See [Container stop timeout](Process-Lifecycle#container-stop-timeout). |
 
 ## Matchmaking
@@ -218,6 +216,7 @@ See [Parties](Parties).
 ## MCP
 
 The MCP endpoint lets coding agents use a Game Project. It is off by default.
+See [MCP Server](MCP-Server).
 
 | Variable | Default | Purpose |
 |---|---|---|

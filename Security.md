@@ -50,10 +50,12 @@ Put a TLS proxy in front of the server. The server itself uses plain HTTP.
 
 - Give each API key only the scopes it needs. The scopes are `fleet`, `p2p_relay`, and `matchmaker`.
 - Use `publishable` keys in game clients. Keep `secret` keys on your servers only.
+- Give each [MCP token](MCP-Server) only the write scopes that it needs, and a short lifetime.
 - Set `DATABASE_URL` to a login role with few permissions. Use a different role in `DB_MIGRATE_URL` for migrations.
 
 ### Network surface
 
 - Accept a forwarded client IP header only from your own proxy. Set `TRUSTED_PROXY_HEADER` and `TRUSTED_PROXY_CIDRS` together.
 - Keep `/readyz`, `/lifecycle*`, and `/internal/*` private. See [Process Lifecycle](Process-Lifecycle).
+- `/mcp` is public when `FEATURE_MCP_ENABLED=true`, because coding agents connect to it. Leave the feature off if you do not use it.
 - The entitlement API (`ENTITLEMENT_API_ENABLED`) is off by default. When it is on, it is the `/internal/entitlements` path on the main listener. Block `/internal/` at your proxy.

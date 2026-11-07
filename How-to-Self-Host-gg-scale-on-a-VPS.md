@@ -15,7 +15,9 @@ One host is not high availability. If the VPS or its disk fails, the service
 stops. Keep off-host backups (step 9).
 
 The TURN relay is off until you do step 12. The game server fleet (beta) is off
-in this guide. See [Game Server Fleet](Game-Server-Fleet).
+in this guide. See [Game Server Fleet](Game-Server-Fleet). Google sign-in and
+the endpoint for coding agents are also off. See [Single Sign-On](Single-Sign-On)
+and [MCP Server](MCP-Server).
 
 ## Before you start
 
@@ -26,7 +28,7 @@ You need:
 - an account with a transactional SMTP provider (do not run your own mail
   server); and
 - the current GG Scale release tag, for example
-  `ghcr.io/automoto/gg-scale:v0.9.72`. Do not use `latest`.
+  `ghcr.io/automoto/gg-scale:v0.9.77`. Do not use `latest`.
 
 ## 1. Prepare the host
 
@@ -97,7 +99,7 @@ they stay out of the database backups.
 Create `/opt/ggscale/.env` and replace each example value:
 
 ```dotenv
-GGSCALE_IMAGE=ghcr.io/automoto/gg-scale:v0.9.72
+GGSCALE_IMAGE=ghcr.io/automoto/gg-scale:v0.9.77
 GGSCALE_DOMAIN=api.example.com
 ACME_EMAIL=ops@example.com
 
@@ -416,7 +418,8 @@ Do the database backup on a schedule and monitor the backup age.
 
 `/v1/healthz` is public and shows only that the process is alive. `/metrics`
 needs the bearer token in `secrets/metrics_auth_token`. Give that token to your
-Prometheus scraper. Do not give it to a public uptime monitor.
+Prometheus scraper. Do not give it to a public uptime monitor. The
+`ggscale_build_info` metric gives the release and commit that the process runs.
 
 Set alerts for HTTPS failure, certificate expiry, container restarts, disk
 usage, backup age, and SMTP failures.

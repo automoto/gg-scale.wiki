@@ -44,3 +44,7 @@ Each guide covers one feature. It tells what the feature does, the keys and sett
 ## Server-authoritative writes
 
 - [Server-Tier API](Server-Tier-API) is the group of `/v1/server/...` routes. A dedicated server or backend calls them with a secret key. It names the player by `player_id`. It can submit scores and write cloud saves. A modified client cannot fake these writes. The routes refuse publishable keys.
+
+## Coding agents
+
+- [MCP Server](MCP-Server) lets a coding agent set up a Game Project and find why online play fails. The agent uses a token for one Game Project. A token can always read, and it needs a scope for each group of writes. The endpoint is off by default.
