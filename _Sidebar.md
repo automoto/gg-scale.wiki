@@ -1,3 +1,5 @@
+**The docs have moved to [docs.ggscale.com](https://docs.ggscale.com/wiki/Home/).** This wiki is an archive.
+
 ### Getting Started
 
 - [Home](Home)
